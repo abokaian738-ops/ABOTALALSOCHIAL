@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Abotalal Social</string>
+    <string name="app_name">ABOTALAL</string>
     <string name="welcome_headline">Connect, share moments, and grow with your community.</string>
     <string name="sign_in_title">Sign In with Google</string>
     <string name="google_sign_in">Continue with Google</string>

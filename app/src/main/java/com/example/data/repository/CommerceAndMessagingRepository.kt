@@ -353,13 +353,18 @@ class CommerceAndMessagingRepository(
         ).await()
     }
 
-    suspend fun convertPointsToWallet(userPrivate: UserPrivate, pointsToConvert: Long): Result<Unit> =
+    suspend fun convertPointsToWallet(
+        userPrivate: UserPrivate,
+        pointsToConvert: Long,
+        pointsPerCurrency: Long = 100L
+    ): Result<Unit> =
         runMutation(OperationType.UPDATE, "users/${userPrivate.userId}") {
             val uid = requireUserId()
-            require(pointsToConvert >= 100L && userPrivate.pointsBalance >= pointsToConvert) {
-                "Minimum 100 points required"
+            val rate = pointsPerCurrency.coerceAtLeast(1L)
+            require(pointsToConvert >= rate && userPrivate.pointsBalance >= pointsToConvert) {
+                "Minimum $rate points required"
             }
-            val cashValue = pointsToConvert / 100.0
+            val cashValue = pointsToConvert.toDouble() / rate.toDouble()
             db.collection("users").document(uid).update(
                 mapOf(
                     "pointsBalance" to FieldValue.increment(-pointsToConvert),
@@ -404,7 +409,12 @@ class CommerceAndMessagingRepository(
         owner: UserPublic,
         ownerPrivate: UserPrivate,
         title: String,
+        description: String,
+        imageUrl: String,
         targetUrl: String,
+        ctaLabel: String,
+        targetAudience: String,
+        durationDays: Long,
         budget: Double,
         placement: String
     ): Result<Unit> = runMutation(OperationType.CREATE, "ads_campaigns") {
@@ -422,7 +432,12 @@ class CommerceAndMessagingRepository(
                 "ownerId" to uid,
                 "ownerName" to owner.fullName.take(80),
                 "title" to title.trim().take(120),
+                "description" to description.trim().take(600),
+                "imageUrl" to imageUrl.trim().take(1000),
                 "targetUrl" to targetUrl.trim().take(500),
+                "ctaLabel" to ctaLabel.trim().ifBlank { "تعرّف أكثر" }.take(40),
+                "targetAudience" to targetAudience.trim().ifBlank { "الكل" }.take(160),
+                "durationDays" to durationDays.coerceIn(1L, 365L),
                 "budget" to budget,
                 "placement" to placement.take(40),
                 "status" to "pending",
@@ -433,6 +448,26 @@ class CommerceAndMessagingRepository(
             )
         ).await()
     }
+
+    suspend fun toggleAdOwnerStatus(ad: AdCampaignItem): Result<Unit> =
+        runMutation(OperationType.UPDATE, "ads_campaigns/${ad.id}") {
+            val uid = requireUserId()
+            require(ad.ownerId == uid)
+            val nextStatus = if (ad.status == "active") "paused" else "active"
+            require(ad.status in listOf("active", "paused")) { "Pending or rejected ads cannot be toggled" }
+            db.collection("ads_campaigns").document(ad.id).update(
+                mapOf("status" to nextStatus, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+        }
+
+    suspend fun recordAdInteraction(adId: String, isClick: Boolean): Result<Unit> =
+        runMutation(OperationType.UPDATE, "ads_campaigns/$adId") {
+            requireUserId()
+            val field = if (isClick) "clicks" else "views"
+            db.collection("ads_campaigns").document(adId).update(
+                mapOf(field to FieldValue.increment(1L), "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+        }
 
     suspend fun createMonetizationPlan(
         creator: UserPublic,

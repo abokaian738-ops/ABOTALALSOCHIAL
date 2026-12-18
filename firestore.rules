@@ -74,7 +74,7 @@ service cloud.firestore {
     function isValidUserPublic(data) {
       return data.keys().hasOnly([
                'userId', 'username', 'firstName', 'lastName', 'fullName', 'avatarUrl', 'coverUrl',
-               'bio', 'workTitle', 'education', 'location', 'website', 'gender', 'relationship',
+               'bio', 'workTitle', 'education', 'location', 'country', 'city', 'website', 'gender', 'relationship',
                'verified', 'banned', 'online', 'proPackage', 'meritsBalance', 'meritsReceived',
                'followersCount', 'followingCount', 'friendsCount', 'postsCount', 'onboardingDone',
                'createdAt', 'updatedAt'
@@ -92,6 +92,8 @@ service cloud.firestore {
              optStr(data, 'workTitle', 120) &&
              optStr(data, 'education', 120) &&
              optStr(data, 'location', 120) &&
+             optStr(data, 'country', 60) &&
+             optStr(data, 'city', 60) &&
              optStr(data, 'website', 200) &&
              optStr(data, 'gender', 30) &&
              optStr(data, 'relationship', 40) &&
@@ -149,8 +151,12 @@ service cloud.firestore {
 
     function isValidSiteSettings(data) {
       return data.keys().hasOnly([
-               'siteTitle', 'siteTagline', 'siteEmail', 'currencySymbol', 'registrationOpen',
-               'emailVerificationRequired', 'maintenanceMode', 'censoredWords', 'maxPostLength',
+               'siteTitle', 'siteTagline', 'footerText', 'logoUrl', 'siteEmail', 'currencySymbol',
+               'fontFamilyKey', 'customFontName', 'primaryColorHex', 'secondaryColorHex',
+               'backgroundColorHex', 'surfaceColorHex',
+               'registrationOpen', 'emailVerificationRequired', 'maintenanceMode', 'censoredWords',
+               'maxPostLength', 'pointsPerCurrency', 'minWithdrawal', 'transferFeePercent', 'welcomeBonus',
+               'storiesEnabled', 'friendSuggestionsEnabled', 'reactionsEnabled',
                'walletEnabled', 'pointsEnabled', 'meritsEnabled', 'adsEnabled', 'packagesEnabled',
                'marketplaceEnabled', 'reelsEnabled', 'watchEnabled', 'blogsEnabled', 'forumsEnabled',
                'jobsEnabled', 'coursesEnabled', 'fundingEnabled', 'offersEnabled', 'moviesEnabled',
@@ -161,11 +167,26 @@ service cloud.firestore {
              data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 10 &&
              data.maintenanceMode is bool &&
              optStr(data, 'siteTagline', 200) &&
+             optStr(data, 'footerText', 200) &&
+             optStr(data, 'logoUrl', 500) &&
              optStr(data, 'siteEmail', 160) &&
+             optStr(data, 'fontFamilyKey', 40) &&
+             optStr(data, 'customFontName', 100) &&
+             optStr(data, 'primaryColorHex', 20) &&
+             optStr(data, 'secondaryColorHex', 20) &&
+             optStr(data, 'backgroundColorHex', 20) &&
+             optStr(data, 'surfaceColorHex', 20) &&
              optBool(data, 'registrationOpen') &&
              optBool(data, 'emailVerificationRequired') &&
              optStr(data, 'censoredWords', 1000) &&
              optInt(data, 'maxPostLength') &&
+             (!('pointsPerCurrency' in data) || (data.pointsPerCurrency is int && data.pointsPerCurrency >= 1)) &&
+             (!('minWithdrawal' in data) || (data.minWithdrawal is number && data.minWithdrawal >= 1)) &&
+             (!('transferFeePercent' in data) || (data.transferFeePercent is number && data.transferFeePercent >= 0 && data.transferFeePercent <= 50)) &&
+             (!('welcomeBonus' in data) || (data.welcomeBonus is number && data.welcomeBonus >= 0 && data.welcomeBonus <= 1000)) &&
+             optBool(data, 'storiesEnabled') &&
+             optBool(data, 'friendSuggestionsEnabled') &&
+             optBool(data, 'reactionsEnabled') &&
              optBool(data, 'walletEnabled') &&
              optBool(data, 'pointsEnabled') &&
              optBool(data, 'meritsEnabled') &&
@@ -455,7 +476,8 @@ service cloud.firestore {
 
     function isValidAdCampaign(data) {
       return data.keys().hasOnly([
-               'ownerId', 'ownerName', 'title', 'targetUrl', 'budget', 'placement',
+               'ownerId', 'ownerName', 'title', 'description', 'imageUrl', 'targetUrl',
+               'ctaLabel', 'targetAudience', 'durationDays', 'budget', 'placement',
                'status', 'clicks', 'views', 'createdAt', 'updatedAt'
              ]) &&
              data.ownerId is string && isValidId(data.ownerId) &&
@@ -463,7 +485,12 @@ service cloud.firestore {
              data.budget is number && data.budget >= 1 &&
              data.status in ['pending', 'active', 'paused', 'rejected'] &&
              optStr(data, 'ownerName', 80) &&
+             optStr(data, 'description', 600) &&
+             optStr(data, 'imageUrl', 1000) &&
              optStr(data, 'targetUrl', 500) &&
+             optStr(data, 'ctaLabel', 40) &&
+             optStr(data, 'targetAudience', 160) &&
+             (!('durationDays' in data) || (data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365)) &&
              optStr(data, 'placement', 40) &&
              optInt(data, 'clicks') &&
              optInt(data, 'views');
@@ -621,7 +648,7 @@ service cloud.firestore {
                           incoming().proPackage == existing().proPackage &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'username', 'firstName', 'lastName', 'fullName', 'avatarUrl', 'coverUrl',
-                            'bio', 'workTitle', 'education', 'location', 'website', 'gender', 'relationship',
+                            'bio', 'workTitle', 'education', 'location', 'country', 'city', 'website', 'gender', 'relationship',
                             'online', 'onboardingDone', 'meritsBalance', 'followersCount', 'followingCount',
                             'friendsCount', 'postsCount', 'updatedAt'
                           ])) ||
@@ -1026,8 +1053,12 @@ service cloud.firestore {
                        validTimestampsUpdate(incoming()) && (
                          isAdmin() ||
                          (existing().ownerId == request.auth.uid &&
-                          incoming().status in ['pending', 'paused'] &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetUrl', 'budget', 'placement', 'status', 'updatedAt'])) ||
+                          incoming().status in ['pending', 'paused', 'active'] &&
+                          (incoming().status != 'active' || existing().status in ['active', 'paused']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'description', 'imageUrl', 'targetUrl', 'ctaLabel', 'targetAudience',
+                            'durationDays', 'budget', 'placement', 'status', 'updatedAt'
+                          ])) ||
                          (existing().status == 'active' &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['clicks', 'views', 'updatedAt']))
                        );

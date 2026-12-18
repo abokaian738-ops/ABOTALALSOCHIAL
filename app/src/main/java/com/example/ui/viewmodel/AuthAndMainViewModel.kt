@@ -9,6 +9,7 @@ import com.example.data.model.CallLogItem
 import com.example.data.model.ChatMessageItem
 import com.example.data.model.ConversationItem
 import com.example.data.model.FriendRequestItem
+import com.example.data.local.PreferencesRepository
 import com.example.data.model.SiteSettings
 import com.example.data.model.UserPrivate
 import com.example.data.model.UserPublic
@@ -33,7 +34,8 @@ import kotlinx.coroutines.launch
 class AuthAndMainViewModel(
     private val authUserRepo: AuthAndUserRepository,
     private val commerceMsgRepo: CommerceAndMessagingRepository,
-    val currentUserId: String
+    val currentUserId: String,
+    private val prefsRepo: PreferencesRepository? = null
 ) : ViewModel() {
 
     private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 16)
@@ -46,7 +48,9 @@ class AuthAndMainViewModel(
         viewModelScope.launch {
             val firebaseUser = FirebaseAuth.getInstance().currentUser
             if (firebaseUser != null && firebaseUser.uid == currentUserId) {
-                authUserRepo.ensureUserProfiles(firebaseUser)
+                val draft = prefsRepo?.getPendingDraftOnce()
+                authUserRepo.ensureUserProfiles(firebaseUser, draft)
+                    .onSuccess { if (draft != null) prefsRepo?.savePendingDraft(null) }
                     .onFailure { emitToast(it.localizedMessage ?: "Failed to sync user profile") }
             }
         }
@@ -109,10 +113,19 @@ class AuthAndMainViewModel(
         _toastMessage.tryEmit(msg)
     }
 
-    fun completeOnboarding(username: String, firstName: String, lastName: String, gender: String, location: String, bio: String) {
+    fun completeOnboarding(
+        username: String,
+        firstName: String,
+        lastName: String,
+        gender: String,
+        location: String,
+        bio: String,
+        country: String = "",
+        city: String = ""
+    ) {
         viewModelScope.launch {
-            authUserRepo.completeOnboarding(username, firstName, lastName, gender, location, bio)
-                .onSuccess { emitToast("Welcome to Abotalal Social!") }
+            authUserRepo.completeOnboarding(username, firstName, lastName, gender, location, bio, country, city)
+                .onSuccess { emitToast("Welcome to ABOTALAL!") }
                 .onFailure { emitToast(it.localizedMessage ?: "Failed to save profile") }
         }
     }
@@ -120,10 +133,11 @@ class AuthAndMainViewModel(
     fun updateProfile(
         firstName: String, lastName: String, username: String, bio: String,
         workTitle: String, education: String, location: String, website: String,
-        gender: String, relationship: String, avatarUrl: String, coverUrl: String
+        gender: String, relationship: String, avatarUrl: String, coverUrl: String,
+        country: String = "", city: String = ""
     ) {
         viewModelScope.launch {
-            authUserRepo.updateProfile(firstName, lastName, username, bio, workTitle, education, location, website, gender, relationship, avatarUrl, coverUrl)
+            authUserRepo.updateProfile(firstName, lastName, username, bio, workTitle, education, location, website, gender, relationship, avatarUrl, coverUrl, country, city)
                 .onSuccess { emitToast("Profile updated") }
                 .onFailure { emitToast(it.localizedMessage ?: "Failed to update profile") }
         }
@@ -184,8 +198,9 @@ class AuthAndMainViewModel(
 
     fun toggleFollow(targetUserId: String) {
         val following = targetUserId in (mePrivate.value?.followingIds ?: emptyList())
+        val actor = mePublic.value
         viewModelScope.launch {
-            authUserRepo.toggleFollow(targetUserId, following)
+            authUserRepo.toggleFollow(targetUserId, following, actor)
                 .onFailure { emitToast(it.localizedMessage ?: "Action failed") }
         }
     }

@@ -3,20 +3,22 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,7 +42,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,19 +68,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.data.model.MeritAwardItem
 import com.example.data.model.PostItem
 import com.example.data.model.UserPrivate
 import com.example.data.model.UserPublic
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.LuxuryWaveHeader
 import com.example.ui.components.PostCard
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.VerifiedAndProBadges
 import com.example.ui.components.meritDrawable
-import com.example.ui.theme.AccentViolet
-import com.example.ui.theme.BrandIndigo
+import com.example.ui.i18n.LocalStrings
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CrimsonRed
 
 @Composable
 fun ProfileAndSettingsScreen(
@@ -89,6 +91,7 @@ fun ProfileAndSettingsScreen(
     allUsers: List<UserPublic>,
     isOwnProfile: Boolean,
     isAdmin: Boolean,
+    initialTab: Int = 0,
     nightMode: Boolean,
     language: String,
     userPosts: List<PostItem>,
@@ -98,12 +101,13 @@ fun ProfileAndSettingsScreen(
     onChangeLanguage: (String) -> Unit,
     onSignOut: () -> Unit,
     onOpenAdminPanel: () -> Unit,
-    onUpdateProfile: (first: String, last: String, user: String, bio: String, work: String, edu: String, loc: String, web: String, gender: String, rel: String, avatar: String, cover: String) -> Unit,
+    onOpenEditProfile: () -> Unit,
+    onOpenVerification: () -> Unit,
+    onOpenDataExport: () -> Unit,
     onUpdatePrivacyAndSecurity: (phone: String, birthday: String, twoFa: Boolean, privProfile: String, privMsg: String, privFriends: String, nLikes: Boolean, nComments: Boolean, nMsg: Boolean, nSound: Boolean) -> Unit,
     onAddAddress: (String) -> Unit,
     onRemoveAddress: (String) -> Unit,
     onApplyReferral: (String) -> Unit,
-    onSubmitVerification: (String, String) -> Unit,
     onDeleteAccount: () -> Unit,
     onSendFriendRequest: (UserPublic) -> Unit,
     onToggleFollow: (String) -> Unit,
@@ -116,14 +120,13 @@ fun ProfileAndSettingsScreen(
     onSharePost: (PostItem) -> Unit,
     onToggleSavePost: (String) -> Unit,
     onDeletePost: (String) -> Unit,
-    onReportPost: (PostItem) -> Unit
+    onReportPost: (PostItem) -> Unit,
+    onOpenMedia: (PostItem) -> Unit
 ) {
     if (onBack != null) BackHandler { onBack() }
+    val strings = LocalStrings.current
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var showEditDialog by remember { mutableStateOf(false) }
-    var showVerifyDialog by remember { mutableStateOf(false) }
-    var showDownloadDataDialog by remember { mutableStateOf(false) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(if (isOwnProfile) initialTab.coerceIn(0, 2) else 0) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val savedIds = mePrivate?.savedPostIds ?: emptyList()
@@ -139,20 +142,20 @@ fun ProfileAndSettingsScreen(
         item {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(modifier = Modifier.fillMaxWidth().height(130.dp).background(Brush.linearGradient(listOf(BrandIndigo, AccentViolet)))) {
+                    Box(modifier = Modifier.fillMaxWidth().height(136.dp).background(Brush.linearGradient(listOf(BrandBlue, CrimsonRed)))) {
                         if (profileUser.coverUrl.isNotBlank()) {
-                            AsyncImage(model = profileUser.coverUrl, contentDescription = "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            AsyncImage(model = profileUser.coverUrl, contentDescription = "Cover", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                         if (onBack != null) {
                             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                             }
                         }
                     }
 
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            UserAvatar(fullName = profileUser.fullName, avatarUrl = profileUser.avatarUrl, online = profileUser.online, size = 68.dp, showOnlineDot = true)
+                            UserAvatar(fullName = profileUser.fullName, avatarUrl = profileUser.avatarUrl, online = profileUser.online, size = 70.dp, showOnlineDot = true)
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(profileUser.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -177,60 +180,65 @@ fun ProfileAndSettingsScreen(
                                 Text(profileUser.education, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        if (profileUser.location.isNotBlank()) {
+                        val fullLoc = listOfNotNull(
+                            profileUser.city.takeIf { it.isNotBlank() },
+                            profileUser.country.takeIf { it.isNotBlank() },
+                            profileUser.location.takeIf { it.isNotBlank() && !profileUser.location.contains(profileUser.city) }
+                        ).joinToString(", ")
+                        if (fullLoc.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.width(6.dp))
-                                Text(profileUser.location, style = MaterialTheme.typography.bodySmall)
+                                Text(fullLoc, style = MaterialTheme.typography.bodySmall)
                             }
                         }
 
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                             StatPill("Posts", profileUser.postsCount.toString())
-                            StatPill("Friends", profileUser.friendsCount.toString())
+                            StatPill(strings.friendsFilter, profileUser.friendsCount.toString())
                             StatPill("Followers", profileUser.followersCount.toString())
-                            StatPill("Merits", profileUser.meritsReceived.toString())
+                            StatPill(strings.merits, profileUser.meritsReceived.toString())
                         }
 
                         if (isOwnProfile) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { showEditDialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                Button(onClick = onOpenEditProfile, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Edit Profile")
+                                    Text(strings.editBtn)
                                 }
                                 if (!profileUser.verified) {
-                                    OutlinedButton(onClick = { showVerifyDialog = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                    OutlinedButton(onClick = onOpenVerification, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                                         Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Get Verified")
+                                        Text("Verify")
                                     }
                                 }
                             }
                             if (isAdmin) {
                                 Button(
                                     onClick = onOpenAdminPanel,
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("profile_admin_panel_button")
                                 ) {
                                     Icon(Icons.Filled.AdminPanelSettings, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Open Admin Control Panel")
+                                    Text(strings.adminPanelNav)
                                 }
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { onStartChat(profileUser) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                    Text("Message")
+                                    Text(strings.navMessages)
                                 }
                                 OutlinedButton(onClick = { onToggleFollow(profileUser.userId) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                    Text(if (isFollowing) "Following" else "Follow")
+                                    Text(if (isFollowing) strings.followingUser else strings.followUser)
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (!isFriend) {
                                     OutlinedButton(onClick = { onSendFriendRequest(profileUser) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                        Text("Add Friend")
+                                        Text(strings.addFriend)
                                     }
                                 }
                                 OutlinedButton(onClick = { onToggleBlock(profileUser.userId) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
@@ -244,9 +252,9 @@ fun ProfileAndSettingsScreen(
 
                     TabRow(selectedTabIndex = selectedTab) {
                         Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Posts") })
-                        Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Merits") })
+                        Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(strings.merits) })
                         if (isOwnProfile) {
-                            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Settings") }, modifier = Modifier.testTag("profile_tab_settings"))
+                            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text(strings.settingsNav) }, modifier = Modifier.testTag("profile_tab_settings"))
                         }
                     }
                 }
@@ -258,7 +266,7 @@ fun ProfileAndSettingsScreen(
                 if (userPosts.isEmpty()) {
                     item {
                         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            EmptyStateCard(Icons.Filled.DynamicFeed, "No posts yet", "Published posts by ${profileUser.fullName} appear here.")
+                            EmptyStateCard(Icons.Filled.DynamicFeed, strings.emptyFeedTitle, strings.emptyFeedSubtitle)
                         }
                     }
                 } else {
@@ -275,7 +283,8 @@ fun ProfileAndSettingsScreen(
                                 onShare = { onSharePost(post) },
                                 onToggleSave = { onToggleSavePost(post.id) },
                                 onDelete = { onDeletePost(post.id) },
-                                onReport = { onReportPost(post) }
+                                onReport = { onReportPost(post) },
+                                onOpenMedia = onOpenMedia
                             )
                         }
                     }
@@ -285,7 +294,7 @@ fun ProfileAndSettingsScreen(
                 if (receivedMerits.isEmpty()) {
                     item {
                         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            EmptyStateCard(Icons.Filled.WorkspacePremium, "No merits received yet", "Merit badges awarded by community members appear here.")
+                            EmptyStateCard(Icons.Filled.WorkspacePremium, strings.merits, "Merit badges awarded by community members appear here.")
                         }
                     }
                 } else {
@@ -294,7 +303,7 @@ fun ProfileAndSettingsScreen(
                             Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Image(painter = painterResource(id = meritDrawable(m.category)), contentDescription = m.category, modifier = Modifier.size(36.dp))
                                 Column {
-                                    Text("+${m.points} ${m.category} from ${m.senderName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("+${m.points} ${m.category} · ${m.senderName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     if (m.note.isNotBlank()) Text(m.note, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -305,7 +314,6 @@ fun ProfileAndSettingsScreen(
             2 -> {
                 item {
                     SettingsSuiteSection(
-                        mePublic = profileUser,
                         mePrivate = mePrivate,
                         allUsers = allUsers,
                         nightMode = nightMode,
@@ -317,61 +325,13 @@ fun ProfileAndSettingsScreen(
                         onRemoveAddress = onRemoveAddress,
                         onApplyReferral = onApplyReferral,
                         onUnblock = onToggleBlock,
-                        onDownloadData = { showDownloadDataDialog = true },
+                        onDownloadData = onOpenDataExport,
                         onDeleteAccount = { showDeleteConfirm = true },
                         onSignOut = onSignOut
                     )
                 }
             }
         }
-    }
-
-    if (showEditDialog) {
-        EditProfileDialog(
-            user = profileUser,
-            onDismiss = { showEditDialog = false },
-            onSave = { f, l, u, bio, work, edu, loc, web, gen, rel, av, cov ->
-                onUpdateProfile(f, l, u, bio, work, edu, loc, web, gen, rel, av, cov)
-                showEditDialog = false
-            }
-        )
-    }
-
-    if (showVerifyDialog) {
-        VerificationRequestDialog(
-            onDismiss = { showVerifyDialog = false },
-            onSubmit = { docInfo, reason ->
-                onSubmitVerification(docInfo, reason)
-                showVerifyDialog = false
-            }
-        )
-    }
-
-    if (showDownloadDataDialog) {
-        AlertDialog(
-            onDismissRequest = { showDownloadDataDialog = false },
-            title = { Text("My Account Data Export") },
-            text = {
-                Text(
-                    buildString {
-                        appendLine("{")
-                        appendLine("  \"userId\": \"${profileUser.userId}\",")
-                        appendLine("  \"username\": \"${profileUser.username}\",")
-                        appendLine("  \"fullName\": \"${profileUser.fullName}\",")
-                        appendLine("  \"email\": \"${mePrivate?.email ?: ""}\",")
-                        appendLine("  \"walletBalance\": ${mePrivate?.walletBalance ?: 0.0},")
-                        appendLine("  \"pointsBalance\": ${mePrivate?.pointsBalance ?: 0L},")
-                        appendLine("  \"friendsCount\": ${profileUser.friendsCount},")
-                        appendLine("  \"postsCount\": ${userPosts.size}")
-                        append("}")
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showDownloadDataDialog = false }) { Text("Close") }
-            }
-        )
     }
 
     if (showDeleteConfirm) {
@@ -386,10 +346,10 @@ fun ProfileAndSettingsScreen(
                         onDeleteAccount()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+                ) { Text(strings.deleteBtn) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(strings.cancelBtn) }
             }
         )
     }
@@ -405,7 +365,6 @@ private fun StatPill(label: String, value: String) {
 
 @Composable
 private fun SettingsSuiteSection(
-    mePublic: UserPublic,
     mePrivate: UserPrivate?,
     allUsers: List<UserPublic>,
     nightMode: Boolean,
@@ -421,6 +380,7 @@ private fun SettingsSuiteSection(
     onDeleteAccount: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val strings = LocalStrings.current
     var phone by remember(mePrivate?.phone) { mutableStateOf(mePrivate?.phone ?: "") }
     var birthday by remember(mePrivate?.birthday) { mutableStateOf(mePrivate?.birthday ?: "") }
     var twoFa by remember(mePrivate?.twoFactorEnabled) { mutableStateOf(mePrivate?.twoFactorEnabled ?: false) }
@@ -440,14 +400,15 @@ private fun SettingsSuiteSection(
     ) {
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Display & Language", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(strings.settingsNav, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Night Mode")
+                    Text(if (nightMode) strings.nightMode else strings.dayMode)
                     Switch(checked = nightMode, onCheckedChange = { onToggleNightMode() })
                 }
+                Text(strings.languageLabel, style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "Auto", "en" to "English", "ar" to "العربية").forEach { (code, label) ->
-                        FilterChip(selected = language == code, onClick = { onChangeLanguage(code) }, label = { Text(label) })
+                    listOf("ar" to strings.arabicLang, "en" to strings.englishLang).forEach { (code, label) ->
+                        FilterChip(selected = language == code || (language == "system" && code == "ar"), onClick = { onChangeLanguage(code) }, label = { Text(label) })
                     }
                 }
             }
@@ -456,7 +417,7 @@ private fun SettingsSuiteSection(
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Account, Privacy & Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Email: ${mePrivate?.email ?: "-"}", style = MaterialTheme.typography.bodySmall)
+                Text("${strings.emailLabel}: ${mePrivate?.email ?: "-"}", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = birthday, onValueChange = { birthday = it }, label = { Text("Birthday (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -469,13 +430,6 @@ private fun SettingsSuiteSection(
                         FilterChip(selected = privProfile == opt, onClick = { privProfile = opt }, label = { Text(opt) })
                     }
                 }
-                Text("Who can message you", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("everyone", "friends").forEach { opt ->
-                        FilterChip(selected = privMsg == opt, onClick = { privMsg = opt }, label = { Text(opt) })
-                    }
-                }
-                Text("Notification Preferences", style = MaterialTheme.typography.labelLarge)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Reaction Alerts"); Switch(checked = nLikes, onCheckedChange = { nLikes = it })
                 }
@@ -491,7 +445,7 @@ private fun SettingsSuiteSection(
                 Button(
                     onClick = { onSavePrivacySecurity(phone, birthday, twoFa, privProfile, privMsg, privFriends, nLikes, nComments, nMsg, nSound) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                ) { Text("Save Settings") }
+                ) { Text(strings.saveBtn) }
             }
         }
 
@@ -501,16 +455,12 @@ private fun SettingsSuiteSection(
                 (mePrivate?.addresses ?: emptyList()).forEach { addr ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(addr, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { onRemoveAddress(addr) }) { Text("Remove") }
+                        TextButton(onClick = { onRemoveAddress(addr) }) { Text(strings.deleteBtn) }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = newAddress, onValueChange = { newAddress = it }, label = { Text("Add address") }, singleLine = true, modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = { onAddAddress(newAddress); newAddress = "" },
-                        enabled = newAddress.isNotBlank(),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Add") }
+                    Button(onClick = { onAddAddress(newAddress); newAddress = "" }, enabled = newAddress.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text(strings.createBtn) }
                 }
             }
         }
@@ -518,11 +468,11 @@ private fun SettingsSuiteSection(
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Affiliates & Referrals", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Your Referral Code: ${mePrivate?.referralCode ?: "N/A"}", style = MaterialTheme.typography.titleSmall, color = BrandIndigo)
+                Text("Referral Code: ${mePrivate?.referralCode ?: "N/A"}", style = MaterialTheme.typography.titleSmall, color = BrandBlue)
                 if ((mePrivate?.referredBy ?: "").isBlank()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = referralInput, onValueChange = { referralInput = it }, label = { Text("Enter inviter code") }, singleLine = true, modifier = Modifier.weight(1f))
-                        Button(onClick = { onApplyReferral(referralInput); referralInput = "" }, enabled = referralInput.length >= 4, modifier = Modifier.heightIn(min = 48.dp)) { Text("Apply") }
+                        OutlinedTextField(value = referralInput, onValueChange = { referralInput = it }, label = { Text("Inviter code") }, singleLine = true, modifier = Modifier.weight(1f))
+                        Button(onClick = { onApplyReferral(referralInput); referralInput = "" }, enabled = referralInput.length >= 4, modifier = Modifier.heightIn(min = 48.dp)) { Text(strings.confirmBtn) }
                     }
                 } else {
                     Text("Referred by: ${mePrivate?.referredBy}", style = MaterialTheme.typography.bodySmall)
@@ -554,7 +504,7 @@ private fun SettingsSuiteSection(
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sign_out_button")) {
             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Sign Out")
+            Text(strings.signOut)
         }
         OutlinedButton(
             onClick = onDeleteAccount,
@@ -568,68 +518,160 @@ private fun SettingsSuiteSection(
     }
 }
 
+/**
+ * Full-Screen Profile Editor (including Country & City)
+ */
 @Composable
-private fun EditProfileDialog(
+fun EditProfileScreen(
     user: UserPublic,
-    onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, String, String, String, String, String, String) -> Unit
+    onBack: () -> Unit,
+    onSave: (String, String, String, String, String, String, String, String, String, String, String, String, String, String) -> Unit
 ) {
+    BackHandler { onBack() }
+    val strings = LocalStrings.current
     var first by remember { mutableStateOf(user.firstName) }
     var last by remember { mutableStateOf(user.lastName) }
     var username by remember { mutableStateOf(user.username) }
     var bio by remember { mutableStateOf(user.bio) }
     var work by remember { mutableStateOf(user.workTitle) }
     var edu by remember { mutableStateOf(user.education) }
+    var country by remember { mutableStateOf(user.country) }
+    var city by remember { mutableStateOf(user.city) }
     var loc by remember { mutableStateOf(user.location) }
     var web by remember { mutableStateOf(user.website) }
     var gender by remember { mutableStateOf(user.gender) }
     var rel by remember { mutableStateOf(user.relationship) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Edit Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = first, onValueChange = { first = it }, label = { Text("First Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = last, onValueChange = { last = it }, label = { Text("Last Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Bio") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = work, onValueChange = { work = it }, label = { Text("Work Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = edu, onValueChange = { edu = it }, label = { Text("Education") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = loc, onValueChange = { loc = it }, label = { Text("Location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = web, onValueChange = { web = it }, label = { Text("Website") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = rel, onValueChange = { rel = it }, label = { Text("Relationship Status") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { onSave(first, last, username, bio, work, edu, loc, web, gender, rel, user.avatarUrl, user.coverUrl) },
-                        enabled = username.trim().length >= 2,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Save") }
-                }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        LuxuryWaveHeader(minHeight = 96.dp) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White) }
+                Text(strings.editBtn, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
             }
+        }
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = first, onValueChange = { first = it }, label = { Text(strings.firstNameLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = last, onValueChange = { last = it }, label = { Text(strings.lastNameLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text(strings.usernameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text(strings.bioLabel) }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = country, onValueChange = { country = it }, label = { Text(strings.countryLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text(strings.cityLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = gender == "male", onClick = { gender = "male" }, label = { Text(strings.genderMale) })
+                FilterChip(selected = gender == "female", onClick = { gender = "female" }, label = { Text(strings.genderFemale) })
+            }
+            OutlinedTextField(value = work, onValueChange = { work = it }, label = { Text("Work Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = edu, onValueChange = { edu = it }, label = { Text("Education") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = loc, onValueChange = { loc = it }, label = { Text("Location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = web, onValueChange = { web = it }, label = { Text("Website") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = rel, onValueChange = { rel = it }, label = { Text("Relationship Status") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(
+                onClick = {
+                    val combinedLoc = loc.ifBlank { listOf(city, country).filter { it.isNotBlank() }.joinToString(", ") }
+                    onSave(first, last, username, bio, work, edu, combinedLoc, web, gender, rel, user.avatarUrl, user.coverUrl, country, city)
+                    onBack()
+                },
+                enabled = username.trim().length >= 2,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) { Text(strings.saveBtn, fontWeight = FontWeight.Bold) }
         }
     }
 }
 
+/**
+ * Full-Screen Verification Request Screen
+ */
 @Composable
-private fun VerificationRequestDialog(
-    onDismiss: () -> Unit,
+fun VerificationRequestScreen(
+    onBack: () -> Unit,
     onSubmit: (String, String) -> Unit
 ) {
+    BackHandler { onBack() }
+    val strings = LocalStrings.current
     var docInfo by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Request Verification Badge", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = docInfo, onValueChange = { docInfo = it }, label = { Text("Official Website / Social Proof / ID Ref") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = reason, onValueChange = { reason = it }, label = { Text("Why should this account be verified?") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(onClick = { onSubmit(docInfo, reason) }, enabled = reason.trim().length >= 3, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Submit")
-                    }
-                }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        LuxuryWaveHeader(minHeight = 96.dp) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White) }
+                Text("Request Verification Badge", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(value = docInfo, onValueChange = { docInfo = it }, label = { Text("Official Website / Proof / ID Ref") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = reason, onValueChange = { reason = it }, label = { Text("Why should this account be verified?") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            Button(
+                onClick = {
+                    onSubmit(docInfo, reason)
+                    onBack()
+                },
+                enabled = reason.trim().length >= 3,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) { Text(strings.confirmBtn, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/**
+ * Full-Screen Account Data Export Screen
+ */
+@Composable
+fun AccountDataExportScreen(
+    profileUser: UserPublic,
+    mePrivate: UserPrivate?,
+    postsCount: Int,
+    onBack: () -> Unit
+) {
+    BackHandler { onBack() }
+    val strings = LocalStrings.current
+    val jsonExport = buildString {
+        appendLine("{")
+        appendLine("  \"userId\": \"${profileUser.userId}\",")
+        appendLine("  \"username\": \"${profileUser.username}\",")
+        appendLine("  \"fullName\": \"${profileUser.fullName}\",")
+        appendLine("  \"country\": \"${profileUser.country}\",")
+        appendLine("  \"city\": \"${profileUser.city}\",")
+        appendLine("  \"email\": \"${mePrivate?.email ?: ""}\",")
+        appendLine("  \"walletBalance\": ${mePrivate?.walletBalance ?: 0.0},")
+        appendLine("  \"pointsBalance\": ${mePrivate?.pointsBalance ?: 0L},")
+        appendLine("  \"friendsCount\": ${profileUser.friendsCount},")
+        appendLine("  \"postsCount\": $postsCount")
+        append("}")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        LuxuryWaveHeader(minHeight = 96.dp) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White) }
+                Text("My Account Data Export", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                Text(jsonExport, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+            }
+            Button(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                Text(strings.back)
             }
         }
     }

@@ -2,19 +2,22 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,7 +32,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,8 +42,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,11 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.example.data.model.CategoryItem
 import com.example.data.model.HubEntryItem
 import com.example.data.model.HubItem
@@ -63,12 +63,13 @@ import com.example.data.model.StaticPageItem
 import com.example.data.model.SupportTicketItem
 import com.example.data.model.UserPublic
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.LuxuryWaveHeader
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.formatTimestamp
 import com.example.ui.components.meritDrawable
-import com.example.ui.theme.BrandIndigo
+import com.example.ui.i18n.LocalStrings
+import com.example.ui.theme.BrandBlue
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HubModuleScreen(
     initialKind: String,
@@ -78,10 +79,9 @@ fun HubModuleScreen(
     selectedItemEntries: List<HubEntryItem>,
     merits: List<MeritAwardItem>,
     supportTickets: List<SupportTicketItem>,
-    categories: List<CategoryItem>,
     staticPages: List<StaticPageItem>,
     onSelectHubItem: (HubItem?) -> Unit,
-    onCreateHubItem: (kind: String, title: String, category: String, summary: String, body: String, location: String, priceOrGoal: Double, discountPercent: Long, couponCode: String, externalUrl: String) -> Unit,
+    onOpenCreateHubItem: (String) -> Unit,
     onAddHubEntry: (HubItem, entryType: String, text: String, amount: Double) -> Unit,
     onUpdateEntryStatus: (itemId: String, entryId: String, status: String) -> Unit,
     onOpenSendMerit: () -> Unit,
@@ -89,9 +89,9 @@ fun HubModuleScreen(
     onSubmitContactMessage: (name: String, email: String, subject: String, message: String) -> Unit,
     onBack: () -> Unit
 ) {
+    val strings = LocalStrings.current
     var activeKind by remember(initialKind) { mutableStateOf(initialKind) }
     var activeDetailItem by remember { mutableStateOf<HubItem?>(null) }
-    var showCreateDialog by remember { mutableStateOf(false) }
 
     BackHandler {
         if (activeDetailItem != null) {
@@ -117,15 +117,22 @@ fun HubModuleScreen(
         "game" to "Games",
         "directory" to "Directory",
         "live_room" to "Live Rooms",
-        "merits" to "Merits Leaderboard",
+        "merits" to strings.merits,
         "support" to "Support & Contact Us",
         "static_pages" to "Site Information Pages"
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(activeDetailItem?.title ?: (titleMap[activeKind] ?: "Community Hub"), maxLines = 1) },
-            navigationIcon = {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        LuxuryWaveHeader(minHeight = 96.dp) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 IconButton(onClick = {
                     if (activeDetailItem != null) {
                         activeDetailItem = null
@@ -134,17 +141,25 @@ fun HubModuleScreen(
                         onBack()
                     }
                 }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                 }
-            },
-            actions = {
+                Text(
+                    text = activeDetailItem?.title ?: (titleMap[activeKind] ?: strings.hubsNav),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                )
                 if (activeDetailItem == null && activeKind !in listOf("merits", "support", "static_pages")) {
-                    IconButton(onClick = { showCreateDialog = true }, modifier = Modifier.testTag("hub_create_button")) {
-                        Icon(Icons.Filled.Add, contentDescription = "Publish item")
+                    IconButton(onClick = { onOpenCreateHubItem(activeKind) }, modifier = Modifier.testTag("hub_create_button")) {
+                        Icon(Icons.Filled.Add, contentDescription = strings.createBtn, tint = Color.White)
                     }
+                } else {
+                    Spacer(Modifier.size(48.dp))
                 }
             }
-        )
+        }
 
         if (activeDetailItem != null) {
             HubDetailView(
@@ -190,18 +205,6 @@ fun HubModuleScreen(
             }
         }
     }
-
-    if (showCreateDialog) {
-        CreateHubItemDialog(
-            kind = activeKind,
-            categories = categories.filter { it.module == activeKind || it.module == "general" }.map { it.name },
-            onDismiss = { showCreateDialog = false },
-            onCreate = { title, cat, summary, body, loc, goal, discount, coupon, url ->
-                onCreateHubItem(activeKind, title, cat, summary, body, loc, goal, discount, coupon, url)
-                showCreateDialog = false
-            }
-        )
-    }
 }
 
 @Composable
@@ -214,7 +217,7 @@ private fun HubItemCard(item: HubItem, onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(item.category, style = MaterialTheme.typography.labelSmall, color = BrandIndigo, fontWeight = FontWeight.SemiBold)
+                Text(item.category, style = MaterialTheme.typography.labelSmall, color = BrandBlue, fontWeight = FontWeight.SemiBold)
                 Text(formatTimestamp(item.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -224,7 +227,7 @@ private fun HubItemCard(item: HubItem, onClick: () -> Unit) {
             if (item.kind == "funding" && item.priceOrGoal > 0) {
                 val pct = (item.raisedAmount / item.priceOrGoal).toFloat().coerceIn(0f, 1f)
                 LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
-                Text("Raised $${item.raisedAmount} of $${item.priceOrGoal}", style = MaterialTheme.typography.labelSmall, color = BrandIndigo)
+                Text("Raised $${item.raisedAmount} of $${item.priceOrGoal}", style = MaterialTheme.typography.labelSmall, color = BrandBlue)
             } else if (item.kind == "offer" && item.discountPercent > 0) {
                 Text("${item.discountPercent}% OFF · Code: ${item.couponCode.ifBlank { "ACTIVE" }}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             } else if (item.priceOrGoal > 0) {
@@ -262,11 +265,11 @@ private fun HubDetailView(
         item {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${item.kind.uppercase()} · ${item.category}", style = MaterialTheme.typography.labelSmall, color = BrandIndigo)
+                    Text("${item.kind.uppercase()} · ${item.category}", style = MaterialTheme.typography.labelSmall, color = BrandBlue)
                     Text(item.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Published by ${item.authorName} · ${formatTimestamp(item.createdAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (item.location.isNotBlank()) Text("Location: ${item.location}", style = MaterialTheme.typography.bodySmall)
-                    if (item.externalUrl.isNotBlank()) Text("Link: ${item.externalUrl}", style = MaterialTheme.typography.bodySmall, color = BrandIndigo)
+                    if (item.externalUrl.isNotBlank()) Text("Link: ${item.externalUrl}", style = MaterialTheme.typography.bodySmall, color = BrandBlue)
                     if (item.body.isNotBlank()) {
                         HorizontalDivider()
                         Text(item.body, style = MaterialTheme.typography.bodyLarge)
@@ -282,8 +285,8 @@ private fun HubDetailView(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         when (entryType) {
-                            "application" -> "Apply Privately (visible only to you & job owner)"
-                            "enrollment" -> "Enroll in Course (private to instructor)"
+                            "application" -> "Apply Privately"
+                            "enrollment" -> "Enroll in Course"
                             "donation" -> "Contribute to Funding Campaign"
                             else -> if (item.kind == "live_room") "Live Room Chat" else "Discussion & Replies"
                         },
@@ -343,7 +346,7 @@ private fun HubDetailView(
                         Text(entry.userName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         Text("${entry.status.uppercase()} · ${formatTimestamp(entry.createdAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
-                    if (entry.amount > 0.0) Text("Amount: $${entry.amount}", style = MaterialTheme.typography.labelMedium, color = BrandIndigo)
+                    if (entry.amount > 0.0) Text("Amount: $${entry.amount}", style = MaterialTheme.typography.labelMedium, color = BrandBlue)
                     if (entry.text.isNotBlank()) Text(entry.text, style = MaterialTheme.typography.bodyMedium)
                     if (isOwner && (entry.entryType == "application" || entry.entryType == "enrollment")) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,6 +371,7 @@ private fun MeritsHubView(
     myBalance: Long,
     onOpenSendMerit: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val leaderboard = remember(allUsers) { allUsers.sortedByDescending { it.meritsReceived }.take(15) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -382,27 +386,27 @@ private fun MeritsHubView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Your Available Merits", style = MaterialTheme.typography.labelLarge)
-                        Text("$myBalance merits", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = BrandIndigo)
+                        Text(strings.merits, style = MaterialTheme.typography.labelLarge)
+                        Text("$myBalance", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = BrandBlue)
                     }
                     Button(onClick = onOpenSendMerit, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Send Merit")
+                        Text(strings.sendMeritBtn)
                     }
                 }
             }
         }
-        item { Text("Top Members Leaderboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { Text("Leaderboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(leaderboard, key = { it.userId }) { user ->
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     UserAvatar(fullName = user.fullName, avatarUrl = user.avatarUrl, size = 40.dp)
                     Spacer(Modifier.width(10.dp))
                     Text(user.fullName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("${user.meritsReceived} pts", style = MaterialTheme.typography.titleMedium, color = BrandIndigo, fontWeight = FontWeight.Bold)
+                    Text("${user.meritsReceived} pts", style = MaterialTheme.typography.titleMedium, color = BrandBlue, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        item { Text("Recent Merit Awards", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { Text("Recent Awards", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (merits.isEmpty()) {
             item {
                 EmptyStateCard(Icons.Filled.WorkspacePremium, "No merit awards yet", "Recognize helpful community members with merit badges.")
@@ -481,7 +485,7 @@ private fun SupportAndContactView(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(t.subject, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(t.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = BrandIndigo)
+                            Text(t.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = BrandBlue)
                         }
                         Text(t.message, style = MaterialTheme.typography.bodyMedium)
                         if (t.adminReply.isNotBlank()) {
@@ -516,7 +520,7 @@ private fun StaticPagesView(pages: List<StaticPageItem>) {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(page.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("/${page.slug}", style = MaterialTheme.typography.labelSmall, color = BrandIndigo)
+                        Text("/${page.slug}", style = MaterialTheme.typography.labelSmall, color = BrandBlue)
                         Text(page.content, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -525,15 +529,23 @@ private fun StaticPagesView(pages: List<StaticPageItem>) {
     }
 }
 
+/**
+ * Full-Screen Hub Item Creator
+ */
 @Composable
-private fun CreateHubItemDialog(
+fun CreateHubItemScreen(
     kind: String,
-    categories: List<String>,
-    onDismiss: () -> Unit,
+    categories: List<CategoryItem>,
+    onBack: () -> Unit,
     onCreate: (title: String, category: String, summary: String, body: String, location: String, goal: Double, discount: Long, coupon: String, url: String) -> Unit
 ) {
+    BackHandler { onBack() }
+    val strings = LocalStrings.current
+    val catNames = remember(categories, kind) {
+        categories.filter { it.module == kind || it.module == "general" }.map { it.name }
+    }
     var title by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(categories.firstOrNull() ?: "General") }
+    var category by remember { mutableStateOf(catNames.firstOrNull() ?: "General") }
     var summary by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
@@ -542,59 +554,66 @@ private fun CreateHubItemDialog(
     var coupon by remember { mutableStateOf("") }
     var externalUrl by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        LuxuryWaveHeader(minHeight = 96.dp) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White) }
+                Text("Publish ${kind.replace('_', ' ').replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (catNames.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(catNames) { cat ->
+                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
+                    }
+                }
+            }
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("Summary") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Details / Content") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+            if (kind in listOf("job", "directory", "offer")) {
+                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            if (kind in listOf("job", "course", "funding", "offer")) {
+                OutlinedTextField(value = priceOrGoal, onValueChange = { priceOrGoal = it }, label = { Text(if (kind == "funding") "Goal Amount ($)" else "Price / Salary ($)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            if (kind == "offer") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = discount, onValueChange = { discount = it }, label = { Text("Discount %") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = coupon, onValueChange = { coupon = it }, label = { Text("Coupon Code") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+            }
+            if (kind in listOf("movie", "game", "directory", "live_room")) {
+                OutlinedTextField(value = externalUrl, onValueChange = { externalUrl = it }, label = { Text("External Stream / Link URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            Button(
+                onClick = {
+                    onCreate(
+                        title, category, summary, body, location,
+                        priceOrGoal.toDoubleOrNull() ?: 0.0,
+                        discount.toLongOrNull() ?: 0L,
+                        coupon, externalUrl
+                    )
+                    onBack()
+                },
+                enabled = title.trim().length >= 2,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
             ) {
-                Text("Publish ${kind.replace('_', ' ').replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (categories.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(categories) { cat ->
-                            FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
-                        }
-                    }
-                }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("Summary") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Details / Content") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                if (kind in listOf("job", "directory", "offer")) {
-                    OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-                if (kind in listOf("job", "course", "funding", "offer")) {
-                    OutlinedTextField(value = priceOrGoal, onValueChange = { priceOrGoal = it }, label = { Text(if (kind == "funding") "Goal Amount ($)" else "Price / Salary ($)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-                if (kind == "offer") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = discount, onValueChange = { discount = it }, label = { Text("Discount %") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = coupon, onValueChange = { coupon = it }, label = { Text("Coupon Code") }, singleLine = true, modifier = Modifier.weight(1f))
-                    }
-                }
-                if (kind in listOf("movie", "game", "directory", "live_room")) {
-                    OutlinedTextField(value = externalUrl, onValueChange = { externalUrl = it }, label = { Text("External Stream / Link URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = {
-                            onCreate(
-                                title, category, summary, body, location,
-                                priceOrGoal.toDoubleOrNull() ?: 0.0,
-                                discount.toLongOrNull() ?: 0L,
-                                coupon, externalUrl
-                            )
-                        },
-                        enabled = title.trim().length >= 2,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("Publish")
-                    }
-                }
+                Text(strings.publishPost, fontWeight = FontWeight.Bold)
             }
         }
     }

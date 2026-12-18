@@ -1,7 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,12 +19,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -32,12 +40,14 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.OndemandVideo
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.Mood
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -68,8 +79,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.PostItem
-import com.example.ui.theme.BrandIndigo
-import com.example.ui.theme.CoralWarm
+import com.example.ui.i18n.LocalStrings
+import com.example.ui.i18n.extractYoutubeVideoId
+import com.example.ui.i18n.youtubeThumbnailUrl
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CrimsonRed
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -85,10 +99,13 @@ fun PostCard(
     onToggleSave: () -> Unit,
     onDelete: () -> Unit,
     onReport: () -> Unit,
+    onOpenMedia: (PostItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalStrings.current
     var showMenu by remember { mutableStateOf(false) }
     var showReactionPicker by remember { mutableStateOf(false) }
+    var isTextExpanded by remember(post.id) { mutableStateOf(false) }
 
     val reactionCounts = remember(post.userReactions) {
         post.userReactions.values.groupingBy { it }.eachCount()
@@ -97,39 +114,45 @@ fun PostCard(
     val myReactionKey = post.userReactions[currentUserId]
     val myReaction = SngineReaction.fromKey(myReactionKey)
 
+    val isYoutube = post.postType == "youtube" || extractYoutubeVideoId(post.mediaUrl) != null
+    val isVideoOrReel = post.postType == "reel" || post.postType == "video" || isYoutube
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("post_card_${post.id}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        shadowElevation = 1.dp
+        shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            if (post.pinned || post.boosted || !post.published || post.postType == "reel" || post.postType == "video") {
+            if (post.pinned || post.boosted || !post.published || post.postType == "reel" || post.postType == "video" || isYoutube) {
                 Row(
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (post.pinned) {
-                        StatusBadgePill(Icons.Filled.PushPin, "Pinned", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
+                        StatusBadgePill(Icons.Filled.PushPin, "مثبت", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
                     }
                     if (post.boosted) {
-                        StatusBadgePill(Icons.Filled.Campaign, "Boosted", CoralWarm, CoralWarm.copy(alpha = 0.14f))
+                        StatusBadgePill(Icons.Filled.Campaign, "مموّل", CrimsonRed, CrimsonRed.copy(alpha = 0.14f))
                     }
                     if (!post.published) {
-                        StatusBadgePill(Icons.Filled.Schedule, "Scheduled", MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer)
+                        StatusBadgePill(Icons.Filled.Schedule, strings.scheduleBtn, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer)
                     }
                     if (post.postType == "reel") {
-                        StatusBadgePill(Icons.Filled.Movie, "Reel", BrandIndigo, BrandIndigo.copy(alpha = 0.12f))
+                        StatusBadgePill(Icons.Filled.Movie, strings.addReelBtn, BrandBlue, BrandBlue.copy(alpha = 0.12f))
+                    } else if (isYoutube) {
+                        StatusBadgePill(Icons.Filled.OndemandVideo, strings.addYoutubeBtn, CrimsonRed, CrimsonRed.copy(alpha = 0.12f))
                     } else if (post.postType == "video") {
-                        StatusBadgePill(Icons.Filled.PlayCircle, "Watch", BrandIndigo, BrandIndigo.copy(alpha = 0.12f))
+                        StatusBadgePill(Icons.Filled.PlayCircle, strings.addVideoBtn, BrandBlue, BrandBlue.copy(alpha = 0.12f))
                     }
                 }
             }
 
+            // Header Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -138,7 +161,7 @@ fun PostCard(
                     fullName = post.authorName,
                     avatarUrl = post.authorAvatar,
                     online = false,
-                    size = 44.dp,
+                    size = 46.dp,
                     onClick = { onAuthorClick(post.authorId) }
                 )
                 Spacer(Modifier.width(12.dp))
@@ -147,6 +170,7 @@ fun PostCard(
                         Text(
                             text = post.authorName,
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable { onAuthorClick(post.authorId) }
@@ -185,7 +209,7 @@ fun PostCard(
                     }
                     if (post.location.isNotBlank()) {
                         Text(
-                            text = "at ${post.location}",
+                            text = post.location,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -196,11 +220,11 @@ fun PostCard(
 
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Post options")
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Options")
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text(if (isSaved) "Remove from Saved" else "Save Post") },
+                            text = { Text(if (isSaved) strings.savedPost else strings.savePost) },
                             leadingIcon = {
                                 Icon(
                                     if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
@@ -214,7 +238,7 @@ fun PostCard(
                         )
                         if (post.authorId == currentUserId) {
                             DropdownMenuItem(
-                                text = { Text("Delete Post") },
+                                text = { Text(strings.deleteBtn) },
                                 leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
@@ -223,7 +247,7 @@ fun PostCard(
                             )
                         } else {
                             DropdownMenuItem(
-                                text = { Text("Report Post") },
+                                text = { Text(strings.reportPost) },
                                 leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
@@ -237,14 +261,15 @@ fun PostCard(
 
             Spacer(Modifier.height(12.dp))
 
+            // Post Body
             if (post.postType == "colored" && post.text.isNotBlank()) {
                 val (startColor, endColor) = patternGradientColors(post.patternId)
                 val patternRes = patternDrawableByIndex(post.patternId)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 170.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .heightIn(min = 175.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Brush.linearGradient(listOf(startColor, endColor))),
                     contentAlignment = Alignment.Center
                 ) {
@@ -261,64 +286,123 @@ fun PostCard(
                         text = post.text,
                         style = MaterialTheme.typography.titleLarge,
                         color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(24.dp)
                     )
                 }
             } else {
                 if (post.text.isNotBlank()) {
+                    val isLong = post.text.length > 180 || post.text.lines().size > 4
+                    val displayedText = if (isLong && !isTextExpanded) {
+                        post.text.take(180).trimEnd() + "..."
+                    } else {
+                        post.text
+                    }
                     HighlightedSocialText(
-                        text = post.text,
+                        text = displayedText,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (isLong) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (isTextExpanded) strings.showLess else strings.readMore,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { isTextExpanded = !isTextExpanded }
+                                .padding(vertical = 4.dp, horizontal = 2.dp)
+                                .testTag("read_more_${post.id}")
+                        )
+                    }
                 }
 
                 if (post.mediaUrl.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
-                    if (post.postType == "reel" || post.postType == "video") {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayCircle,
-                                    contentDescription = "Media clip",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (post.postType == "reel") "Reel Attachment" else "Video Attachment",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
+                    if (isVideoOrReel) {
+                        val ytThumb = youtubeThumbnailUrl(post.mediaUrl)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF0A2E6E), BrandBlue, CrimsonRed.copy(alpha = 0.8f))
                                     )
+                                )
+                                .clickable { onOpenMedia(post) }
+                                .testTag("post_video_card_${post.id}")
+                        ) {
+                            if (ytThumb != null) {
+                                AsyncImage(
+                                    model = ytThumb,
+                                    contentDescription = strings.openVideoPlayer,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.34f))
+                            )
+                            Column(
+                                modifier = Modifier.align(Alignment.Center),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isYoutube) CrimsonRed else MaterialTheme.colorScheme.primary)
+                                        .border(2.dp, Color.White, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = strings.openVideoPlayer,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color.Black.copy(alpha = 0.6f)
+                                ) {
                                     Text(
-                                        text = post.mediaUrl,
+                                        text = when {
+                                            post.postType == "reel" -> strings.openReelViewer
+                                            isYoutube -> "YouTube · ${strings.openVideoPlayer}"
+                                            else -> strings.openVideoPlayer
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                     )
                                 }
                             }
                         }
                     } else {
-                        AsyncImage(
-                            model = post.mediaUrl,
-                            contentDescription = "Post media",
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 180.dp, max = 300.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                        )
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onOpenMedia(post) }
+                                .testTag("post_image_card_${post.id}")
+                        ) {
+                            AsyncImage(
+                                model = post.mediaUrl,
+                                contentDescription = strings.openImageViewer,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 190.dp, max = 320.dp)
+                            )
+                        }
                     }
                 }
 
@@ -333,6 +417,7 @@ fun PostCard(
                 }
             }
 
+            // Summary Stats Row
             if (totalReactions > 0 || post.commentsCount > 0 || post.sharesCount > 0) {
                 Spacer(Modifier.height(12.dp))
                 Row(
@@ -349,12 +434,13 @@ fun PostCard(
                                 .sortedByDescending { it.value }
                                 .take(3)
                                 .forEach { (key, _) ->
-                                    ReactionBadgeImage(key = key, size = 20.dp)
+                                    ReactionBadgeImage(key = key, size = 21.dp)
                                 }
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "$totalReactions",
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -365,7 +451,7 @@ fun PostCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (post.commentsCount > 0) {
                             Text(
-                                text = "${post.commentsCount} comments",
+                                text = "${post.commentsCount} ${strings.comment}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.clickable(onClick = onOpenComments)
@@ -373,7 +459,7 @@ fun PostCard(
                         }
                         if (post.sharesCount > 0) {
                             Text(
-                                text = "${post.sharesCount} shares",
+                                text = "${post.sharesCount} ${strings.share}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -382,31 +468,59 @@ fun PostCard(
                 }
             }
 
-            AnimatedVisibility(visible = showReactionPicker) {
+            // Animated Luxury 6-Reaction Popup Bar
+            AnimatedVisibility(
+                visible = showReactionPicker,
+                enter = fadeIn() + scaleIn(initialScale = 0.85f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
+                exit = fadeOut() + scaleOut(targetScale = 0.9f)
+            ) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                    tonalElevation = 4.dp
+                    shape = RoundedCornerShape(30.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    )
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SngineReaction.entries.forEach { reaction ->
-                            IconButton(
-                                onClick = {
-                                    onReact(reaction.key)
-                                    showReactionPicker = false
-                                },
-                                modifier = Modifier.testTag("react_${reaction.key}_${post.id}")
+                            val isSelected = myReaction == reaction
+                            val scale by animateFloatAsState(
+                                targetValue = if (isSelected) 1.18f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "react_scale_${reaction.key}"
+                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        onReact(reaction.key)
+                                        showReactionPicker = false
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .scale(scale)
+                                    .testTag("react_${reaction.key}_${post.id}")
                             ) {
                                 ReactionBadgeImage(key = reaction.key, size = 28.dp)
+                                Text(
+                                    text = reaction.localizedLabel(strings),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(reaction.colorHex),
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -417,19 +531,21 @@ fun PostCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(4.dp))
 
+            // Action Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Tap opens/toggles 6-reaction luxury picker OR quick-likes, long-press toggles picker cleanly
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
-                            onClick = { onReact(myReaction?.key ?: SngineReaction.LIKE.key) },
-                            onLongClick = { showReactionPicker = !showReactionPicker }
+                            onClick = { showReactionPicker = !showReactionPicker },
+                            onLongClick = { showReactionPicker = true }
                         )
                         .testTag("react_button_${post.id}"),
                     horizontalArrangement = Arrangement.Center,
@@ -439,43 +555,33 @@ fun PostCard(
                         ReactionBadgeImage(key = myReaction.key, size = 20.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = myReaction.label,
+                            text = myReaction.localizedLabel(strings),
                             style = MaterialTheme.typography.labelLarge,
                             color = Color(myReaction.colorHex),
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.Mood,
-                            contentDescription = "React",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.Outlined.ThumbUp,
+                            contentDescription = strings.reactionLike,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "React",
+                            text = strings.reactionLike,
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                }
-
-                IconButton(
-                    onClick = { showReactionPicker = !showReactionPicker },
-                    modifier = Modifier.testTag("reaction_picker_toggle_${post.id}")
-                ) {
-                    Text(
-                        text = if (showReactionPicker) "×" else "+",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
 
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onOpenComments)
                         .testTag("comment_button_${post.id}"),
                     horizontalArrangement = Arrangement.Center,
@@ -483,13 +589,13 @@ fun PostCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChatBubbleOutline,
-                        contentDescription = "Comments",
+                        contentDescription = strings.comment,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(19.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Comment",
+                        text = strings.comment,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -499,7 +605,7 @@ fun PostCard(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onShare)
                         .testTag("share_button_${post.id}"),
                     horizontalArrangement = Arrangement.Center,
@@ -507,13 +613,13 @@ fun PostCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Share,
-                        contentDescription = "Share",
+                        contentDescription = strings.share,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(19.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Share",
+                        text = strings.share,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -525,8 +631,8 @@ fun PostCard(
                 ) {
                     Icon(
                         imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                        contentDescription = if (isSaved) "Saved" else "Save post",
-                        tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        contentDescription = if (isSaved) strings.savedPost else strings.savePost,
+                        tint = if (isSaved) CrimsonRed else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -548,7 +654,7 @@ private fun StatusBadgePill(
         ) {
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = tint, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -558,7 +664,7 @@ private fun HighlightedSocialText(text: String, modifier: Modifier = Modifier) {
     val primary = MaterialTheme.colorScheme.primary
     val annotated = remember(text, primary) {
         buildAnnotatedString {
-            val tokens = Regex("(#\\w+|@\\w+)")
+            val tokens = Regex("(#\\S+|@\\S+)")
             var lastIndex = 0
             for (match in tokens.findAll(text)) {
                 if (match.range.first > lastIndex) append(text.substring(lastIndex, match.range.first))
@@ -614,7 +720,7 @@ private fun PostPollBlock(
                             modifier = Modifier
                                 .matchParentSize()
                                 .fillMaxWidth(animatedFraction)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                         )
                     }
                     Row(
@@ -651,7 +757,7 @@ private fun PostPollBlock(
                 }
             }
             Text(
-                text = if (hasVoted) "$totalVotes total votes" else "$totalVotes total votes · Tap an option to vote",
+                text = "$totalVotes صوت",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

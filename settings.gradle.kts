@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Abotalal Social"
+rootProject.name = "ABOTALAL"
 include(":app")

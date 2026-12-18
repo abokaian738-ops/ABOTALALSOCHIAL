@@ -25,6 +25,8 @@ import com.example.data.model.WalletTransactionItem
 import com.example.data.model.WithdrawalRequestItem
 import com.example.data.repository.CommerceAndMessagingRepository
 import com.example.data.repository.FeedAndCommunityRepository
+import com.example.domain.FeedRankingEngine
+import com.example.ui.i18n.extractYoutubeVideoId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -134,19 +136,33 @@ class SocialModulesViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    fun filteredPosts(mePrivate: UserPrivate?): StateFlow<List<PostItem>> =
+    fun filteredPosts(
+        mePublic: UserPublic?,
+        mePrivate: UserPrivate?,
+        allUsers: List<UserPublic>
+    ): StateFlow<List<PostItem>> =
         combine(allPosts, _feedFilter, _searchQuery) { posts, filter, query ->
             val blocked = mePrivate?.blockedIds ?: emptyList()
             val saved = mePrivate?.savedPostIds ?: emptyList()
+            val friendIds = mePrivate?.friendIds?.toSet() ?: emptySet()
+            val followingIds = mePrivate?.followingIds?.toSet() ?: emptySet()
+            val usersMap = allUsers.associateBy { it.userId }
             val base = posts.filter { it.authorId !in blocked }
             val byTab = when (filter) {
                 "popular" -> base.filter { it.published }.sortedByDescending { it.userReactions.size + it.commentsCount + it.sharesCount }
+                "friends" -> FeedRankingEngine.rankPosts(
+                    base.filter { it.published && (it.authorId == currentUserId || it.authorId in friendIds || it.authorId in followingIds) },
+                    mePublic,
+                    mePrivate,
+                    usersMap
+                )
                 "reels" -> base.filter { it.published && it.postType == "reel" }
-                "watch" -> base.filter { it.published && (it.postType == "video" || it.postType == "reel") }
+                "youtube" -> base.filter { it.published && (it.postType == "youtube" || extractYoutubeVideoId(it.mediaUrl) != null) }
+                "watch" -> base.filter { it.published && (it.postType == "video" || it.postType == "reel" || it.postType == "youtube") }
                 "saved" -> base.filter { it.id in saved }
                 "scheduled" -> base.filter { !it.published && it.authorId == currentUserId }
                 "boosted" -> base.filter { it.boosted && it.published }
-                else -> base.filter { it.published }.sortedWith(compareByDescending<PostItem> { it.pinned }.thenByDescending { it.boosted }.thenByDescending { it.createdAt?.seconds ?: 0L })
+                else -> FeedRankingEngine.rankPosts(base.filter { it.published }, mePublic, mePrivate, usersMap)
             }
             if (query.isBlank()) byTab
             else byTab.filter {
@@ -322,9 +338,9 @@ class SocialModulesViewModel(
         }
     }
 
-    fun convertPointsToWallet(userPrivate: UserPrivate, points: Long) {
+    fun convertPointsToWallet(userPrivate: UserPrivate, points: Long, pointsPerCurrency: Long = 100L) {
         viewModelScope.launch {
-            commerceRepo.convertPointsToWallet(userPrivate, points)
+            commerceRepo.convertPointsToWallet(userPrivate, points, pointsPerCurrency)
                 .onSuccess { onToast("Converted $points pts to wallet") }
                 .onFailure { onToast(it.localizedMessage ?: "Conversion failed") }
         }
@@ -338,11 +354,37 @@ class SocialModulesViewModel(
         }
     }
 
-    fun createAdCampaign(owner: UserPublic, ownerPrivate: UserPrivate, title: String, targetUrl: String, budget: Double, placement: String) {
+    fun createAdCampaign(
+        owner: UserPublic,
+        ownerPrivate: UserPrivate,
+        title: String,
+        description: String,
+        imageUrl: String,
+        targetUrl: String,
+        ctaLabel: String,
+        targetAudience: String,
+        durationDays: Long,
+        budget: Double,
+        placement: String
+    ) {
         viewModelScope.launch {
-            commerceRepo.createAdCampaign(owner, ownerPrivate, title, targetUrl, budget, placement)
+            commerceRepo.createAdCampaign(owner, ownerPrivate, title, description, imageUrl, targetUrl, ctaLabel, targetAudience, durationDays, budget, placement)
                 .onSuccess { onToast("Ad campaign submitted for Admin approval") }
                 .onFailure { onToast(it.localizedMessage ?: "Campaign failed") }
+        }
+    }
+
+    fun toggleAdOwnerStatus(ad: AdCampaignItem) {
+        viewModelScope.launch {
+            commerceRepo.toggleAdOwnerStatus(ad)
+                .onSuccess { onToast("Campaign status updated") }
+                .onFailure { onToast(it.localizedMessage ?: "Update failed") }
+        }
+    }
+
+    fun recordAdInteraction(adId: String, isClick: Boolean) {
+        viewModelScope.launch {
+            commerceRepo.recordAdInteraction(adId, isClick)
         }
     }
 

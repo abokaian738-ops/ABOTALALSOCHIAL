@@ -122,6 +122,28 @@ fun onGoogleSignInClicked(
     }
 }
 
+fun sendPasswordResetEmail(
+    email: String,
+    scope: CoroutineScope,
+    onResult: (Result<Unit>) -> Unit
+) {
+    val cleanEmail = email.trim()
+    if (!cleanEmail.contains("@")) {
+        onResult(Result.failure(IllegalArgumentException("Please enter a valid email address")))
+        return
+    }
+    scope.launch {
+        try {
+            FirebaseAuth.getInstance().sendPasswordResetEmail(cleanEmail).await()
+            onResult(Result.success(Unit))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onResult(Result.failure(e))
+        }
+    }
+}
+
 fun signOutFromApp(
     credentialManager: CredentialManager,
     scope: CoroutineScope,

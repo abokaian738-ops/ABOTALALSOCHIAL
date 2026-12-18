@@ -2,31 +2,42 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Sngine / Abotalal Social brand palette (extracted from style.css & elengine.css)
-val BrandIndigo = Color(0xFF5E72E4)
-val BrandIndigoDark = Color(0xFF475BD1)
-val BrandIndigoContainer = Color(0xFFEAEFFE)
-val BrandIndigoContainerDark = Color(0xFF283566)
+// ABOTALAL Luxury Blue · White · Crimson Red Palette
+val BrandBlue = Color(0xFF1565C0)
+val BrandBlueDeep = Color(0xFF0A2E6E)
+val BrandBlueBright = Color(0xFF1E88E5)
+val BrandBlueContainer = Color(0xFFE3F2FD)
+val BrandBlueContainerDark = Color(0xFF102A4E)
 
-val AccentViolet = Color(0xFF825EE4)
-val EmeraldSuccess = Color(0xFF2DCE89)
-val CoralWarm = Color(0xFFFB6340)
-val TealInfo = Color(0xFF11CDEF)
-val AmberGold = Color(0xFFF7B928)
-val RoseDanger = Color(0xFFF5365C)
+// Compatibility aliases so existing modules compile cleanly
+val BrandIndigo = BrandBlue
+val BrandIndigoDark = BrandBlueDeep
+val BrandIndigoContainer = BrandBlueContainer
+val BrandIndigoContainerDark = BrandBlueContainerDark
 
-// Light Mode Surfaces
-val LightBackground = Color(0xFFF0F2F5)
+val CrimsonRed = Color(0xFFD32F2F)
+val CrimsonRedSoft = Color(0xFFFFEBEE)
+val CrimsonRedDark = Color(0xFF9A0007)
+
+val AccentViolet = CrimsonRed
+val EmeraldSuccess = Color(0xFF16A34A)
+val CoralWarm = Color(0xFFEA580C)
+val TealInfo = Color(0xFF0284C7)
+val AmberGold = Color(0xFFF59E0B)
+val RoseDanger = CrimsonRed
+
+// Light Mode Surfaces (Clean crisp white & subtle sky tint)
+val LightBackground = Color(0xFFF4F7FC)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFEAECEF)
-val LightOnSurface = Color(0xFF111111)
-val LightOnSurfaceMuted = Color(0xFF65676B)
-val LightOutline = Color(0xFFDDE2E8)
+val LightSurfaceVariant = Color(0xFFE8EEF7)
+val LightOnSurface = Color(0xFF0F172A)
+val LightOnSurfaceMuted = Color(0xFF52627A)
+val LightOutline = Color(0xFFD5DFEE)
 
-// Night Mode Surfaces
-val DarkBackground = Color(0xFF1E252B)
-val DarkSurface = Color(0xFF262D34)
-val DarkSurfaceVariant = Color(0xFF2B3843)
-val DarkOnSurface = Color(0xFFC1D4E3)
-val DarkOnSurfaceMuted = Color(0xFF8A9BA8)
-val DarkOutline = Color(0xFF2E3F4D)
+// Night Mode Surfaces (Deep sapphire night)
+val DarkBackground = Color(0xFF0D1522)
+val DarkSurface = Color(0xFF142033)
+val DarkSurfaceVariant = Color(0xFF1B2B44)
+val DarkOnSurface = Color(0xFFE8EFF9)
+val DarkOnSurfaceMuted = Color(0xFF95A8C4)
+val DarkOutline = Color(0xFF253A59)

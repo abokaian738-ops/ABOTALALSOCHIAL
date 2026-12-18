@@ -1,23 +1,31 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -46,6 +54,7 @@ import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,7 +62,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,19 +76,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.example.data.model.CommunityItem
 import com.example.data.model.FriendRequestItem
 import com.example.data.model.SiteSettings
 import com.example.data.model.UserPrivate
 import com.example.data.model.UserPublic
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.LuxuryWaveHeader
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.VerifiedAndProBadges
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.AmberGold
-import com.example.ui.theme.BrandIndigo
-import com.example.ui.theme.CoralWarm
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.TealInfo
 
@@ -106,50 +115,50 @@ fun ExploreScreen(
     onToggleFollow: (String) -> Unit,
     onStartChat: (UserPublic) -> Unit,
     onOpenProfile: (String) -> Unit,
-    onCreateCommunity: (kind: String, title: String, category: String, description: String, location: String, eventDateText: String, privacy: String) -> Unit,
+    onOpenCreateCommunity: () -> Unit,
     onToggleCommunity: (CommunityItem) -> Unit,
     onOpenHubModule: (String) -> Unit,
     onOpenCommerceModule: (String) -> Unit,
     onOpenAdminPanel: () -> Unit
 ) {
+    val strings = LocalStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var peopleQuery by remember { mutableStateOf("") }
     var communityKindFilter by remember { mutableStateOf("all") }
-    var showCreateCommunity by remember { mutableStateOf(false) }
 
     val hubShortcuts = remember(siteSettings) {
         buildList {
-            if (siteSettings.blogsEnabled) add(ModuleShortcut("blog", "Blogs", "Articles & stories", Icons.AutoMirrored.Filled.Article, BrandIndigo))
+            if (siteSettings.blogsEnabled) add(ModuleShortcut("blog", "Blogs", "Articles & stories", Icons.AutoMirrored.Filled.Article, BrandBlue))
             if (siteSettings.forumsEnabled) add(ModuleShortcut("forum_thread", "Forums", "Threads & discussions", Icons.Filled.Forum, AccentViolet))
             if (siteSettings.jobsEnabled) add(ModuleShortcut("job", "Jobs", "Openings & apply", Icons.Filled.Work, EmeraldSuccess))
             if (siteSettings.coursesEnabled) add(ModuleShortcut("course", "Courses", "Learn & enroll", Icons.Filled.School, TealInfo))
-            if (siteSettings.fundingEnabled) add(ModuleShortcut("funding", "Funding", "Campaigns & donate", Icons.Filled.VolunteerActivism, CoralWarm))
+            if (siteSettings.fundingEnabled) add(ModuleShortcut("funding", "Funding", "Campaigns & donate", Icons.Filled.VolunteerActivism, CrimsonRed))
             if (siteSettings.offersEnabled) add(ModuleShortcut("offer", "Offers", "Deals & coupons", Icons.Filled.LocalOffer, AmberGold))
-            if (siteSettings.moviesEnabled) add(ModuleShortcut("movie", "Movies", "Featured titles", Icons.Filled.Movie, BrandIndigo))
+            if (siteSettings.moviesEnabled) add(ModuleShortcut("movie", "Movies", "Featured titles", Icons.Filled.Movie, BrandBlue))
             if (siteSettings.gamesEnabled) add(ModuleShortcut("game", "Games", "Community games", Icons.Filled.SportsEsports, AccentViolet))
             if (siteSettings.directoryEnabled) add(ModuleShortcut("directory", "Directory", "Businesses & links", Icons.Filled.Business, TealInfo))
-            if (siteSettings.liveEnabled) add(ModuleShortcut("live_room", "Live Rooms", "Real-time rooms", Icons.Filled.RadioButtonChecked, Color(0xFFF5365C)))
-            if (siteSettings.meritsEnabled) add(ModuleShortcut("merits", "Merits", "Leaderboard & awards", Icons.Filled.WorkspacePremium, AmberGold))
-            if (siteSettings.supportEnabled) add(ModuleShortcut("support", "Support & Contact", "Tickets & help desk", Icons.AutoMirrored.Filled.HelpOutline, EmeraldSuccess))
-            add(ModuleShortcut("static_pages", "Site Pages", "About, Terms & info", Icons.Filled.Description, BrandIndigo))
+            if (siteSettings.liveEnabled) add(ModuleShortcut("live_room", "Live Rooms", "Real-time rooms", Icons.Filled.RadioButtonChecked, CrimsonRed))
+            if (siteSettings.meritsEnabled) add(ModuleShortcut("merits", strings.merits, "Leaderboard & awards", Icons.Filled.WorkspacePremium, AmberGold))
+            if (siteSettings.supportEnabled) add(ModuleShortcut("support", "Support", "Tickets & help desk", Icons.AutoMirrored.Filled.HelpOutline, EmeraldSuccess))
+            add(ModuleShortcut("static_pages", "Site Pages", "About, Terms & info", Icons.Filled.Description, BrandBlue))
         }
     }
 
-    val commerceShortcuts = remember(siteSettings) {
+    val commerceShortcuts = remember(siteSettings, strings) {
         buildList {
-            if (siteSettings.marketplaceEnabled) add(ModuleShortcut("market", "Marketplace", "Buy, sell & orders", Icons.Filled.ShoppingBag, CoralWarm))
-            if (siteSettings.walletEnabled || siteSettings.pointsEnabled) add(ModuleShortcut("wallet", "Wallet & Points", "Balance, transfers & payouts", Icons.Filled.AccountBalanceWallet, EmeraldSuccess))
+            if (siteSettings.marketplaceEnabled) add(ModuleShortcut("market", strings.marketplaceNav, "Buy, sell & orders", Icons.Filled.ShoppingBag, CrimsonRed))
+            if (siteSettings.walletEnabled || siteSettings.pointsEnabled) add(ModuleShortcut("wallet", strings.walletAndMerits, "Balance & transfers", Icons.Filled.AccountBalanceWallet, EmeraldSuccess))
             if (siteSettings.packagesEnabled) add(ModuleShortcut("packages", "Pro Packages", "Memberships & perks", Icons.Filled.Star, AmberGold))
-            if (siteSettings.adsEnabled) add(ModuleShortcut("ads", "Ads Manager", "Promote campaigns", Icons.Filled.Campaign, BrandIndigo))
+            if (siteSettings.adsEnabled) add(ModuleShortcut("ads", strings.campaignsNav, "Promote campaigns", Icons.Filled.Campaign, BrandBlue))
             add(ModuleShortcut("monetization", "Creator Monetization", "Subscriber plans", Icons.Filled.VolunteerActivism, AccentViolet))
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Modules") }, modifier = Modifier.testTag("explore_tab_modules"))
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("People") }, modifier = Modifier.testTag("explore_tab_people"))
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Communities") }, modifier = Modifier.testTag("explore_tab_communities"))
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(strings.hubsNav) }, modifier = Modifier.testTag("explore_tab_modules"))
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(strings.friendSuggestionsTitle) }, modifier = Modifier.testTag("explore_tab_people"))
+            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Pages & Groups") }, modifier = Modifier.testTag("explore_tab_communities"))
         }
 
         when (selectedTab) {
@@ -163,7 +172,7 @@ fun ExploreScreen(
                         item {
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = BrandIndigo.copy(alpha = 0.14f),
+                                color = BrandBlue.copy(alpha = 0.12f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(onClick = onOpenAdminPanel)
@@ -174,10 +183,10 @@ fun ExploreScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = BrandIndigo, modifier = Modifier.size(34.dp))
+                                    Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(34.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Admin Control Panel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandIndigo)
-                                        Text("Manage users, site settings, module toggles, reports, ads, withdrawals & CMS.", style = MaterialTheme.typography.bodySmall)
+                                        Text(strings.adminPanelNav, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandBlue)
+                                        Text(strings.adminTitle, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -186,7 +195,7 @@ fun ExploreScreen(
 
                     if (commerceShortcuts.isNotEmpty()) {
                         item {
-                            Text("Commerce, Wallet & Monetization", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(strings.campaignsNav, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         items(commerceShortcuts.chunked(2)) { pair ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,7 +211,7 @@ fun ExploreScreen(
 
                     item {
                         Spacer(Modifier.height(4.dp))
-                        Text("Community & Content Hub", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(strings.hubsNav, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     items(hubShortcuts.chunked(2)) { pair ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -239,7 +248,7 @@ fun ExploreScreen(
                         OutlinedTextField(
                             value = peopleQuery,
                             onValueChange = { peopleQuery = it },
-                            placeholder = { Text("Search members by name or @username") },
+                            placeholder = { Text(strings.usernameOrEmail) },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -249,7 +258,7 @@ fun ExploreScreen(
 
                     if (incomingPending.isNotEmpty()) {
                         item {
-                            Text("Pending Friend Requests (${incomingPending.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("${strings.notifFriendRequest} (${incomingPending.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         items(incomingPending, key = { it.id }) { req ->
                             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
@@ -261,11 +270,11 @@ fun ExploreScreen(
                                     Spacer(Modifier.width(10.dp))
                                     Text(req.senderName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                     OutlinedButton(onClick = { onRespondFriendRequest(req, false) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        Text("Decline")
+                                        Text(strings.cancelBtn)
                                     }
                                     Spacer(Modifier.width(6.dp))
                                     Button(onClick = { onRespondFriendRequest(req, true) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        Text("Accept")
+                                        Text(strings.confirmBtn)
                                     }
                                 }
                             }
@@ -276,8 +285,8 @@ fun ExploreScreen(
                         item {
                             EmptyStateCard(
                                 icon = Icons.Filled.Group,
-                                title = "No members found",
-                                subtitle = "Real members who sign in with Google will appear here."
+                                title = strings.friendSuggestionsTitle,
+                                subtitle = strings.mutualOrCityMatch
                             )
                         }
                     } else {
@@ -309,24 +318,25 @@ fun ExploreScreen(
                                             Text(person.fullName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             VerifiedAndProBadges(person.verified, person.proPackage)
                                         }
-                                        Text("@${person.username} · ${person.friendsCount} friends", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        val loc = listOfNotNull(person.city.takeIf { it.isNotBlank() }, person.country.takeIf { it.isNotBlank() }).joinToString(", ")
+                                        Text("@${person.username} · ${loc.ifBlank { "${person.friendsCount} friends" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         OutlinedButton(
                                             onClick = { onToggleFollow(person.userId) },
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
-                                            Text(if (isFollowing) "Following" else "Follow")
+                                            Text(if (isFollowing) strings.followingUser else strings.followUser)
                                         }
                                         when {
                                             isFriend -> Button(onClick = { onStartChat(person) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                                Icon(Icons.Filled.ChatBubble, contentDescription = "Message", modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Filled.ChatBubble, contentDescription = strings.navMessages, modifier = Modifier.size(18.dp))
                                             }
                                             isPendingOut -> OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.heightIn(min = 48.dp)) {
-                                                Text("Sent")
+                                                Text(strings.friendAdded)
                                             }
                                             else -> Button(onClick = { onSendFriendRequest(person) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                                Icon(Icons.Filled.PersonAdd, contentDescription = "Add friend", modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Filled.PersonAdd, contentDescription = strings.addFriend, modifier = Modifier.size(18.dp))
                                             }
                                         }
                                     }
@@ -351,13 +361,13 @@ fun ExploreScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                                items(listOf("all" to "All", "page" to "Pages", "group" to "Groups", "event" to "Events")) { (key, label) ->
+                                items(listOf("all" to strings.allPostsFilter, "page" to "Pages", "group" to "Groups", "event" to "Events")) { (key, label) ->
                                     FilterChip(selected = communityKindFilter == key, onClick = { communityKindFilter = key }, label = { Text(label) })
                                 }
                             }
                             Spacer(Modifier.width(8.dp))
-                            Button(onClick = { showCreateCommunity = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text("Create")
+                            Button(onClick = onOpenCreateCommunity, modifier = Modifier.heightIn(min = 48.dp).testTag("open_create_community_btn")) {
+                                Text(strings.createBtn)
                             }
                         }
                     }
@@ -429,16 +439,6 @@ fun ExploreScreen(
             }
         }
     }
-
-    if (showCreateCommunity) {
-        CreateCommunityDialog(
-            onDismiss = { showCreateCommunity = false },
-            onCreate = { kind, title, cat, desc, loc, eventDate ->
-                onCreateCommunity(kind, title, cat, desc, loc, eventDate, "public")
-                showCreateCommunity = false
-            }
-        )
-    }
 }
 
 @Composable
@@ -448,11 +448,11 @@ private fun ModuleTile(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
         modifier = modifier
-            .heightIn(min = 96.dp)
+            .heightIn(min = 98.dp)
             .clickable(onClick = onClick)
             .testTag("explore_module_${shortcut.key}")
     ) {
@@ -467,44 +467,72 @@ private fun ModuleTile(
     }
 }
 
+/**
+ * Full-Screen Community (Page / Group / Event) Creation Screen
+ */
 @Composable
-private fun CreateCommunityDialog(
-    onDismiss: () -> Unit,
-    onCreate: (kind: String, title: String, category: String, description: String, location: String, eventDate: String) -> Unit
+fun CreateCommunityScreen(
+    onBack: () -> Unit,
+    onCreate: (kind: String, title: String, category: String, description: String, location: String, eventDate: String, privacy: String) -> Unit
 ) {
+    BackHandler { onBack() }
+    val strings = LocalStrings.current
     var kind by remember { mutableStateOf("group") }
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
     var description by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var eventDate by remember { mutableStateOf("") }
+    var privacy by remember { mutableStateOf("public") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Create Community", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("page" to "Page", "group" to "Group", "event" to "Event").forEach { (k, l) ->
-                        FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
-                    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        LuxuryWaveHeader(minHeight = 96.dp) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Location (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (kind == "event") {
-                    OutlinedTextField(value = eventDate, onValueChange = { eventDate = it }, label = { Text("Event Date & Time") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(strings.createBtn, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("page" to "Page", "group" to "Group", "event" to "Event").forEach { (k, l) ->
+                    FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { onCreate(kind, title, category, description, location, eventDate) },
-                        enabled = title.trim().length >= 2,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("Create")
-                    }
+            }
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Location (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (kind == "event") {
+                OutlinedTextField(value = eventDate, onValueChange = { eventDate = it }, label = { Text("Event Date & Time") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("public" to "Public", "private" to "Private").forEach { (p, label) ->
+                    FilterChip(selected = privacy == p, onClick = { privacy = p }, label = { Text(label) })
                 }
+            }
+            Button(
+                onClick = {
+                    onCreate(kind, title, category, description, location, eventDate, privacy)
+                    onBack()
+                },
+                enabled = title.trim().length >= 2,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) {
+                Text(strings.createBtn, fontWeight = FontWeight.Bold)
             }
         }
     }

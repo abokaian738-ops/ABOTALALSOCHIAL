@@ -17,6 +17,7 @@ import com.example.data.model.SupportTicketItem
 import com.example.data.model.UserPrivate
 import com.example.data.model.UserPublic
 import com.example.data.model.VerificationRequestItem
+import com.example.data.model.WalletTransactionItem
 import com.example.data.model.WithdrawalRequestItem
 import com.example.data.repository.AdminRepository
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,6 +67,10 @@ class AdminViewModel(
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val walletTransactions: StateFlow<List<WalletTransactionItem>> = adminRepo.observeAllWalletTransactionsAdmin()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     val packages: StateFlow<List<ProPackageItem>> = adminRepo.observeAllPackagesAdmin()
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -98,9 +103,19 @@ class AdminViewModel(
         }
     }
 
-    fun updateUserAdmin(targetUid: String, verified: Boolean, banned: Boolean, proPackage: String, walletDelta: Double, pointsDelta: Long, meritsDelta: Long) {
+    fun updateUserAdmin(
+        targetUid: String,
+        verified: Boolean,
+        banned: Boolean,
+        proPackage: String,
+        walletDelta: Double,
+        pointsDelta: Long,
+        meritsDelta: Long,
+        targetName: String = "Member",
+        auditNote: String = "Admin wallet adjustment"
+    ) {
         viewModelScope.launch {
-            adminRepo.adminUpdateUser(targetUid, verified, banned, proPackage, walletDelta, pointsDelta, meritsDelta)
+            adminRepo.adminUpdateUser(targetUid, verified, banned, proPackage, walletDelta, pointsDelta, meritsDelta, targetName, auditNote)
                 .onSuccess { onToast("User updated") }
                 .onFailure { onToast(it.localizedMessage ?: "Update failed") }
         }

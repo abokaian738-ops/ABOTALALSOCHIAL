@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.firestore.OperationType
 import com.example.data.firestore.handleFirestoreError
+import com.example.data.local.PendingRegistrationDraft
 import com.example.data.model.FriendRequestItem
 import com.example.data.model.SiteSettings
 import com.example.data.model.UserPrivate
@@ -68,24 +69,40 @@ class AuthAndUserRepository(
             .collect { emit(it) }
     }
 
-    suspend fun ensureUserProfiles(firebaseUser: FirebaseUser): Result<Unit> {
+    suspend fun ensureUserProfiles(
+        firebaseUser: FirebaseUser,
+        draft: PendingRegistrationDraft? = null
+    ): Result<Unit> {
         val uid = firebaseUser.uid
         return try {
             val publicRef = db.collection("users_public").document(uid)
             val privateRef = db.collection("users").document(uid)
 
             val publicSnap = publicRef.get().await()
-            val displayName = firebaseUser.displayName?.takeIf { it.isNotBlank() }
-                ?: firebaseUser.email?.substringBefore("@")
-                ?: "Member"
+            val draftName = listOf(draft?.firstName.orEmpty(), draft?.lastName.orEmpty())
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+                .trim()
+            val displayName = draftName.ifBlank {
+                firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: firebaseUser.email?.substringBefore("@")
+                    ?: "Member"
+            }
             val parts = displayName.trim().split(" ")
-            val firstName = parts.firstOrNull().orEmpty().take(40)
-            val lastName = parts.drop(1).joinToString(" ").take(40)
-            val baseUsername = (firebaseUser.email?.substringBefore("@") ?: displayName)
+            val firstName = draft?.firstName?.takeIf { it.isNotBlank() }?.take(40)
+                ?: parts.firstOrNull().orEmpty().take(40)
+            val lastName = draft?.lastName?.takeIf { it.isNotBlank() }?.take(40)
+                ?: parts.drop(1).joinToString(" ").take(40)
+            val baseUsername = (draft?.username?.takeIf { it.isNotBlank() }
+                ?: firebaseUser.email?.substringBefore("@")
+                ?: displayName)
                 .lowercase()
                 .replace(Regex("[^a-z0-9_]+"), "")
                 .take(30)
                 .ifBlank { "user_${uid.take(6)}" }
+            val countryVal = draft?.country?.trim().orEmpty().take(60)
+            val cityVal = draft?.city?.trim().orEmpty().take(60)
+            val locVal = listOf(cityVal, countryVal).filter { it.isNotBlank() }.joinToString(", ").take(120)
 
             if (!publicSnap.exists()) {
                 val publicPayload = mapOf(
@@ -99,9 +116,11 @@ class AuthAndUserRepository(
                     "bio" to "",
                     "workTitle" to "",
                     "education" to "",
-                    "location" to "",
+                    "location" to locVal,
+                    "country" to countryVal,
+                    "city" to cityVal,
                     "website" to "",
-                    "gender" to "unspecified",
+                    "gender" to (draft?.gender?.takeIf { it.isNotBlank() } ?: "unspecified").take(30),
                     "relationship" to "single",
                     "verified" to false,
                     "banned" to false,
@@ -113,18 +132,27 @@ class AuthAndUserRepository(
                     "followingCount" to 0L,
                     "friendsCount" to 0L,
                     "postsCount" to 0L,
-                    "onboardingDone" to false,
+                    "onboardingDone" to (draft != null),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 publicRef.set(publicPayload).await()
             } else {
-                publicRef.update(
-                    mapOf(
-                        "online" to true,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val updates = mutableMapOf<String, Any>(
+                    "online" to true,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (draft != null) {
+                    if (draftName.isNotBlank()) updates["fullName"] = draftName.take(80)
+                    if (firstName.isNotBlank()) updates["firstName"] = firstName
+                    if (lastName.isNotBlank()) updates["lastName"] = lastName
+                    if (countryVal.isNotBlank()) updates["country"] = countryVal
+                    if (cityVal.isNotBlank()) updates["city"] = cityVal
+                    if (locVal.isNotBlank()) updates["location"] = locVal
+                    if (draft.gender.isNotBlank()) updates["gender"] = draft.gender.take(30)
+                    updates["onboardingDone"] = true
+                }
+                publicRef.update(updates).await()
             }
 
             val privateSnap = privateRef.get().await()
@@ -202,12 +230,17 @@ class AuthAndUserRepository(
         lastName: String,
         gender: String,
         location: String,
-        bio: String
+        bio: String,
+        country: String = "",
+        city: String = ""
     ): Result<Unit> = runCatchingMutation(OperationType.UPDATE, "users_public") {
         val uid = requireUserId()
         val cleanUsername = username.trim().lowercase().replace(Regex("[^a-z0-9_]+"), "").take(40)
         require(cleanUsername.length >= 2) { "Username must be at least 2 characters" }
         val fullName = listOf(firstName.trim(), lastName.trim()).filter { it.isNotBlank() }.joinToString(" ").ifBlank { cleanUsername }
+        val combinedLoc = location.trim().ifBlank {
+            listOf(city.trim(), country.trim()).filter { it.isNotBlank() }.joinToString(", ")
+        }
         db.collection("users_public").document(uid).update(
             mapOf(
                 "username" to cleanUsername,
@@ -215,7 +248,9 @@ class AuthAndUserRepository(
                 "lastName" to lastName.trim().take(40),
                 "fullName" to fullName.take(80),
                 "gender" to gender.trim().take(30),
-                "location" to location.trim().take(120),
+                "location" to combinedLoc.take(120),
+                "country" to country.trim().take(60),
+                "city" to city.trim().take(60),
                 "bio" to bio.trim().take(300),
                 "onboardingDone" to true,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -235,7 +270,9 @@ class AuthAndUserRepository(
         gender: String,
         relationship: String,
         avatarUrl: String,
-        coverUrl: String
+        coverUrl: String,
+        country: String = "",
+        city: String = ""
     ): Result<Unit> = runCatchingMutation(OperationType.UPDATE, "users_public") {
         val uid = requireUserId()
         val cleanUser = username.trim().lowercase().replace(Regex("[^a-z0-9_]+"), "").take(40)
@@ -251,6 +288,8 @@ class AuthAndUserRepository(
                 "workTitle" to workTitle.trim().take(120),
                 "education" to education.trim().take(120),
                 "location" to location.trim().take(120),
+                "country" to country.trim().take(60),
+                "city" to city.trim().take(60),
                 "website" to website.trim().take(200),
                 "gender" to gender.trim().take(30),
                 "relationship" to relationship.trim().take(40),
@@ -400,7 +439,11 @@ class AuthAndUserRepository(
             }
         }
 
-    suspend fun toggleFollow(targetUserId: String, currentlyFollowing: Boolean): Result<Unit> =
+    suspend fun toggleFollow(
+        targetUserId: String,
+        currentlyFollowing: Boolean,
+        actor: UserPublic? = null
+    ): Result<Unit> =
         runCatchingMutation(OperationType.UPDATE, "users") {
             val uid = requireUserId()
             require(targetUserId != uid)
@@ -417,6 +460,22 @@ class AuthAndUserRepository(
             db.collection("users_public").document(targetUserId).update(
                 mapOf("followersCount" to FieldValue.increment(delta), "updatedAt" to FieldValue.serverTimestamp())
             ).await()
+            if (!currentlyFollowing && actor != null) {
+                db.collection("notifications").document().set(
+                    mapOf(
+                        "recipientId" to targetUserId,
+                        "actorId" to uid,
+                        "actorName" to actor.fullName.take(80),
+                        "actorAvatar" to actor.avatarUrl.take(500),
+                        "type" to "follow",
+                        "message" to "${actor.fullName} started following you",
+                        "targetId" to uid,
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
         }
 
     suspend fun toggleBlockUser(targetUserId: String, currentlyBlocked: Boolean): Result<Unit> =

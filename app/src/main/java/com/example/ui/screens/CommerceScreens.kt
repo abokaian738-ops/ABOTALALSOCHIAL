@@ -1,42 +1,45 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,12 +47,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.example.data.model.AdCampaignItem
-import com.example.data.model.CategoryItem
 import com.example.data.model.MarketplaceOrder
 import com.example.data.model.MarketplaceProduct
 import com.example.data.model.MonetizationPlanItem
@@ -60,18 +66,19 @@ import com.example.data.model.UserPublic
 import com.example.data.model.WalletTransactionItem
 import com.example.data.model.WithdrawalRequestItem
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.LuxuryWaveHeader
 import com.example.ui.components.formatTimestamp
-import com.example.ui.theme.BrandIndigo
+import com.example.ui.i18n.LocalStrings
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.EmeraldSuccess
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommerceHubScreen(
     initialTab: String,
     currentUser: UserPublic,
     mePrivate: UserPrivate,
     siteSettings: SiteSettings,
-    allUsers: List<UserPublic>,
     products: List<MarketplaceProduct>,
     orders: List<MarketplaceOrder>,
     walletTransactions: List<WalletTransactionItem>,
@@ -79,69 +86,72 @@ fun CommerceHubScreen(
     packages: List<ProPackageItem>,
     adsCampaigns: List<AdCampaignItem>,
     monetizationPlans: List<MonetizationPlanItem>,
-    categories: List<CategoryItem>,
-    onCreateProduct: (title: String, cat: String, desc: String, price: Double, currency: String, cond: String, loc: String, stock: Long) -> Unit,
-    onPlaceOrder: (MarketplaceProduct, Long, String) -> Unit,
+    onOpenCreateProduct: () -> Unit,
+    onOpenCheckout: (MarketplaceProduct) -> Unit,
     onUpdateOrderStatus: (MarketplaceOrder, String) -> Unit,
     onClaimIncomingTransfers: () -> Unit,
-    onSendWalletTransfer: (receiver: UserPublic, amount: Double, note: String) -> Unit,
+    onOpenTransfer: () -> Unit,
     onConvertPoints: (Long) -> Unit,
-    onSubmitWithdrawal: (Double, String, String) -> Unit,
-    onCreateAdCampaign: (String, String, Double, String) -> Unit,
+    onOpenWithdraw: () -> Unit,
+    onOpenCreateCampaign: () -> Unit,
+    onToggleAdOwnerStatus: (AdCampaignItem) -> Unit,
+    onRecordAdClick: (AdCampaignItem) -> Unit,
     onRequestProPackage: (ProPackageItem) -> Unit,
-    onCreateMonetizationPlan: (String, Double, String) -> Unit,
+    onOpenCreatePlan: () -> Unit,
     onSubscribeMonetizationPlan: (MonetizationPlanItem) -> Unit,
     onBack: () -> Unit
 ) {
-    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
-    var showCreateProduct by remember { mutableStateOf(false) }
-    var checkoutProduct by remember { mutableStateOf<MarketplaceProduct?>(null) }
-    var showTransferDialog by remember { mutableStateOf(false) }
-    var showWithdrawDialog by remember { mutableStateOf(false) }
-    var showCreateAd by remember { mutableStateOf(false) }
-    var showCreatePlan by remember { mutableStateOf(false) }
-
     BackHandler { onBack() }
-
+    val strings = LocalStrings.current
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
     val currency = siteSettings.currencySymbol.ifBlank { "$" }
+    val pointsPerCurrency = siteSettings.pointsPerCurrency.coerceAtLeast(10L)
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    when (activeTab) {
-                        "market" -> "Marketplace & Orders"
-                        "wallet" -> "Wallet & Points"
-                        "packages" -> "Pro Packages"
-                        "ads" -> "Ads Manager"
-                        else -> "Creator Monetization"
-                    }
-                )
-            },
-            navigationIcon = {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        LuxuryWaveHeader(minHeight = 98.dp) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                 }
-            },
-            actions = {
+                Text(
+                    text = when (activeTab) {
+                        "market" -> strings.marketplaceNav
+                        "wallet" -> strings.walletAndMerits
+                        "packages" -> "Pro Packages"
+                        "ads" -> strings.campaignsTitle
+                        else -> "Creator Monetization"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
                 when (activeTab) {
-                    "market" -> IconButton(onClick = { showCreateProduct = true }) { Icon(Icons.Filled.Add, contentDescription = "List product") }
-                    "ads" -> IconButton(onClick = { showCreateAd = true }) { Icon(Icons.Filled.Add, contentDescription = "Create ad") }
-                    "monetization" -> IconButton(onClick = { showCreatePlan = true }) { Icon(Icons.Filled.Add, contentDescription = "Create plan") }
+                    "market" -> IconButton(onClick = onOpenCreateProduct) { Icon(Icons.Filled.Add, contentDescription = strings.createBtn, tint = Color.White) }
+                    "ads" -> IconButton(onClick = onOpenCreateCampaign, modifier = Modifier.testTag("campaigns_topbar_add")) { Icon(Icons.Filled.Add, contentDescription = strings.createCampaignTitle, tint = Color.White) }
+                    "monetization" -> IconButton(onClick = onOpenCreatePlan) { Icon(Icons.Filled.Add, contentDescription = strings.createBtn, tint = Color.White) }
+                    else -> Spacer(Modifier.padding(24.dp))
                 }
             }
-        )
+        }
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(
                 listOf(
-                    "market" to "Marketplace",
-                    "wallet" to "Wallet & Points",
+                    "ads" to strings.campaignsNav,
+                    "wallet" to strings.walletAndMerits,
+                    "market" to strings.marketplaceNav,
                     "packages" to "Packages",
-                    "ads" to "Ads",
                     "monetization" to "Monetization"
                 )
             ) { (key, label) ->
@@ -155,19 +165,20 @@ fun CommerceHubScreen(
                 currency = currency,
                 products = products,
                 orders = orders,
-                onCheckout = { checkoutProduct = it },
+                onCheckout = onOpenCheckout,
                 onUpdateOrderStatus = onUpdateOrderStatus
             )
             "wallet" -> WalletView(
                 currentUserId = currentUser.userId,
                 mePrivate = mePrivate,
                 currency = currency,
+                pointsPerCurrency = pointsPerCurrency,
                 transactions = walletTransactions,
                 withdrawals = withdrawals,
                 onClaim = onClaimIncomingTransfers,
-                onOpenTransfer = { showTransferDialog = true },
+                onOpenTransfer = onOpenTransfer,
                 onConvertPoints = onConvertPoints,
-                onOpenWithdraw = { showWithdrawDialog = true }
+                onOpenWithdraw = onOpenWithdraw
             )
             "packages" -> PackagesView(
                 currentPackage = currentUser.proPackage,
@@ -175,92 +186,169 @@ fun CommerceHubScreen(
                 packages = packages,
                 onSelectPackage = onRequestProPackage
             )
-            "ads" -> AdsView(
+            "ads" -> CampaignsStudioView(
+                currentUserId = currentUser.userId,
                 currency = currency,
                 ads = adsCampaigns,
-                onOpenCreate = { showCreateAd = true }
+                onOpenCreate = onOpenCreateCampaign,
+                onToggleOwnerStatus = onToggleAdOwnerStatus,
+                onRecordAdClick = onRecordAdClick
             )
             "monetization" -> MonetizationView(
                 currentUserId = currentUser.userId,
                 currency = currency,
                 plans = monetizationPlans,
                 onSubscribe = onSubscribeMonetizationPlan,
-                onOpenCreate = { showCreatePlan = true }
+                onOpenCreate = onOpenCreatePlan
             )
         }
     }
+}
 
-    if (showCreateProduct) {
-        CreateProductDialog(
-            currency = currency,
-            categories = categories.filter { it.module == "marketplace" || it.module == "general" }.map { it.name },
-            onDismiss = { showCreateProduct = false },
-            onCreate = { title, cat, desc, price, cond, loc, stock ->
-                onCreateProduct(title, cat, desc, price, currency, cond, loc, stock)
-                showCreateProduct = false
+@Composable
+private fun CampaignsStudioView(
+    currentUserId: String,
+    currency: String,
+    ads: List<AdCampaignItem>,
+    onOpenCreate: () -> Unit,
+    onToggleOwnerStatus: (AdCampaignItem) -> Unit,
+    onRecordAdClick: (AdCampaignItem) -> Unit
+) {
+    val strings = LocalStrings.current
+    val uriHandler = LocalUriHandler.current
+    val myAds = ads.filter { it.ownerId == currentUserId }
+    val totalBudget = myAds.sumOf { it.budget }
+    val activeCount = ads.count { it.status == "active" }
+    val impressions = ads.sumOf { it.views }
+    val clicks = ads.sumOf { it.clicks }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CampaignKpiCard(strings.totalBudget, "$currency${"%.2f".format(totalBudget)}", BrandBlue, Modifier.weight(1f))
+                CampaignKpiCard(strings.activeCampaigns, "$activeCount", EmeraldSuccess, Modifier.weight(1f))
             }
-        )
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CampaignKpiCard(strings.totalImpressions, "$impressions", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                CampaignKpiCard(strings.totalClicks, "$clicks", CrimsonRed, Modifier.weight(1f))
+            }
+        }
+        item {
+            Button(
+                onClick = onOpenCreate,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("create_campaign_button")
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.createCampaignTitle, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (ads.isEmpty()) {
+            item { EmptyStateCard(Icons.Filled.Campaign, strings.campaignsTitle, strings.liveAdPreview) }
+        } else {
+            items(ads, key = { it.id }) { ad ->
+                val isMine = ad.ownerId == currentUserId
+                val ctr = if (ad.views > 0) (ad.clicks.toDouble() / ad.views) * 100.0 else 0.0
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (ad.imageUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = ad.imageUrl,
+                                contentDescription = ad.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().height(160.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(ad.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (ad.status == "active") EmeraldSuccess.copy(alpha = 0.14f) else BrandBlue.copy(alpha = 0.12f)
+                                ) {
+                                    Text(
+                                        text = ad.status.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (ad.status == "active") EmeraldSuccess else BrandBlue,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (ad.description.isNotBlank()) {
+                                Text(ad.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                text = "$currency${ad.budget} · ${ad.durationDays}d · ${ad.placement.uppercase()} · ${ad.targetAudience}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${strings.totalImpressions}: ${ad.views} · ${strings.totalClicks}: ${ad.clicks} · CTR: ${"%.1f".format(ctr)}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (isMine && ad.status in listOf("active", "paused")) {
+                                    OutlinedButton(
+                                        onClick = { onToggleOwnerStatus(ad) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(if (ad.status == "active") Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (ad.status == "active") strings.pauseCampaign else strings.resumeCampaign)
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        onRecordAdClick(ad)
+                                        if (ad.targetUrl.startsWith("http", true)) {
+                                            runCatching { uriHandler.openUri(ad.targetUrl) }
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                ) {
+                                    Text(ad.ctaLabel.ifBlank { "Open" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
+}
 
-    checkoutProduct?.let { prod ->
-        CheckoutDialog(
-            product = prod,
-            savedAddresses = mePrivate.addresses,
-            currency = currency,
-            onDismiss = { checkoutProduct = null },
-            onConfirm = { qty, addr ->
-                onPlaceOrder(prod, qty, addr)
-                checkoutProduct = null
-            }
-        )
-    }
-
-    if (showTransferDialog) {
-        WalletTransferDialog(
-            recipients = allUsers.filter { it.userId != currentUser.userId },
-            maxBalance = mePrivate.walletBalance,
-            currency = currency,
-            onDismiss = { showTransferDialog = false },
-            onSend = { receiver, amt, note ->
-                onSendWalletTransfer(receiver, amt, note)
-                showTransferDialog = false
-            }
-        )
-    }
-
-    if (showWithdrawDialog) {
-        WithdrawDialog(
-            maxBalance = mePrivate.walletBalance,
-            currency = currency,
-            onDismiss = { showWithdrawDialog = false },
-            onSubmit = { amt, method, details ->
-                onSubmitWithdrawal(amt, method, details)
-                showWithdrawDialog = false
-            }
-        )
-    }
-
-    if (showCreateAd) {
-        CreateAdDialog(
-            currency = currency,
-            maxBalance = mePrivate.walletBalance,
-            onDismiss = { showCreateAd = false },
-            onCreate = { title, url, budget, placement ->
-                onCreateAdCampaign(title, url, budget, placement)
-                showCreateAd = false
-            }
-        )
-    }
-
-    if (showCreatePlan) {
-        CreateMonetizationPlanDialog(
-            currency = currency,
-            onDismiss = { showCreatePlan = false },
-            onCreate = { title, price, perks ->
-                onCreateMonetizationPlan(title, price, perks)
-                showCreatePlan = false
-            }
-        )
+@Composable
+private fun CampaignKpiCard(
+    label: String,
+    value: String,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.25f)),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = tint)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -287,7 +375,7 @@ private fun MarketplaceView(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(prod.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text("$currency${prod.price}", style = MaterialTheme.typography.titleMedium, color = BrandIndigo, fontWeight = FontWeight.Bold)
+                            Text("$currency${prod.price}", style = MaterialTheme.typography.titleMedium, color = BrandBlue, fontWeight = FontWeight.Bold)
                         }
                         Text("${prod.category} · ${prod.condition} · Stock: ${prod.stock}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (prod.description.isNotBlank()) Text(prod.description, style = MaterialTheme.typography.bodyMedium)
@@ -311,7 +399,7 @@ private fun MarketplaceView(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${ord.productTitle} x${ord.quantity}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(ord.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = BrandIndigo)
+                            Text(ord.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = BrandBlue)
                         }
                         Text("Total: $currency${ord.totalAmount} · Ship to: ${ord.shippingAddress}", style = MaterialTheme.typography.bodySmall)
                         if (isSeller && ord.status == "pending") {
@@ -334,6 +422,7 @@ private fun WalletView(
     currentUserId: String,
     mePrivate: UserPrivate,
     currency: String,
+    pointsPerCurrency: Long,
     transactions: List<WalletTransactionItem>,
     withdrawals: List<WithdrawalRequestItem>,
     onClaim: () -> Unit,
@@ -342,6 +431,7 @@ private fun WalletView(
     onOpenWithdraw: () -> Unit
 ) {
     val unclaimedCount = transactions.count { it.receiverId == currentUserId && !it.claimed && it.amount > 0.0 }
+    val convertibleChunk = (mePrivate.pointsBalance / pointsPerCurrency) * pointsPerCurrency
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -351,15 +441,15 @@ private fun WalletView(
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Wallet Balance", style = MaterialTheme.typography.labelLarge)
-                    Text("$currency${"%.2f".format(mePrivate.walletBalance)}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = BrandIndigo)
-                    Text("Points Balance: ${mePrivate.pointsBalance} pts (100 pts = ${currency}1.00)", style = MaterialTheme.typography.bodyMedium)
+                    Text("$currency${"%.2f".format(mePrivate.walletBalance)}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = BrandBlue)
+                    Text("Points Balance: ${mePrivate.pointsBalance} pts ($pointsPerCurrency pts = ${currency}1.00)", style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(onClick = onOpenTransfer, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Send Money") }
                         OutlinedButton(onClick = onOpenWithdraw, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Withdraw") }
                     }
-                    if (mePrivate.pointsBalance >= 100L) {
-                        OutlinedButton(onClick = { onConvertPoints((mePrivate.pointsBalance / 100L) * 100L) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text("Convert ${(mePrivate.pointsBalance / 100L) * 100L} Points to Wallet")
+                    if (convertibleChunk >= pointsPerCurrency) {
+                        OutlinedButton(onClick = { onConvertPoints(convertibleChunk) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Convert $convertibleChunk Points to Wallet")
                         }
                     }
                     if (unclaimedCount > 0) {
@@ -383,7 +473,7 @@ private fun WalletView(
                             if (tx.note.isNotBlank()) Text(tx.note, style = MaterialTheme.typography.bodySmall)
                             Text(formatTimestamp(tx.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text("$currency${tx.amount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (tx.receiverId == currentUserId) EmeraldSuccess else BrandIndigo)
+                        Text("$currency${tx.amount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (tx.receiverId == currentUserId) EmeraldSuccess else BrandBlue)
                     }
                 }
             }
@@ -398,7 +488,7 @@ private fun WalletView(
                             Text("$currency${wd.amount} via ${wd.method}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(wd.accountDetails, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(wd.status.uppercase(), style = MaterialTheme.typography.labelMedium, color = BrandIndigo)
+                        Text(wd.status.uppercase(), style = MaterialTheme.typography.labelMedium, color = BrandBlue)
                     }
                 }
             }
@@ -419,7 +509,7 @@ private fun PackagesView(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Current Plan: ${currentPackage.uppercase()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandIndigo)
+            Text("Current Plan: ${currentPackage.uppercase()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BrandBlue)
         }
         if (packages.isEmpty()) {
             item { EmptyStateCard(Icons.Filled.Star, "No Pro Packages configured", "Admins can publish membership packages from Admin Panel -> Packages.") }
@@ -429,47 +519,13 @@ private fun PackagesView(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(pkg.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("$currency${pkg.price} / ${pkg.periodDays}d", style = MaterialTheme.typography.titleMedium, color = BrandIndigo)
+                            Text("$currency${pkg.price} / ${pkg.periodDays}d", style = MaterialTheme.typography.titleMedium, color = BrandBlue)
                         }
                         Text("Boost Quota: ${pkg.boostQuota} · Verified Badge: ${if (pkg.verifiedBadge) "Included" else "No"}", style = MaterialTheme.typography.bodySmall)
                         if (pkg.features.isNotBlank()) Text(pkg.features, style = MaterialTheme.typography.bodyMedium)
                         Button(onClick = { onSelectPackage(pkg) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text("Upgrade to ${pkg.name}")
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdsView(
-    currency: String,
-    ads: List<AdCampaignItem>,
-    onOpenCreate: () -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Button(onClick = onOpenCreate, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text("Create Ad Campaign")
-            }
-        }
-        if (ads.isEmpty()) {
-            item { EmptyStateCard(Icons.Filled.Campaign, "No ad campaigns yet", "Create a campaign funded from your Wallet for Admin review.") }
-        } else {
-            items(ads, key = { it.id }) { ad ->
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(ad.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(ad.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = BrandIndigo)
-                        }
-                        Text("Budget: $currency${ad.budget} · Placement: ${ad.placement} · Owner: ${ad.ownerName}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -503,7 +559,7 @@ private fun MonetizationView(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(plan.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("$currency${plan.priceMonthly}/mo", style = MaterialTheme.typography.titleMedium, color = BrandIndigo)
+                            Text("$currency${plan.priceMonthly}/mo", style = MaterialTheme.typography.titleMedium, color = BrandBlue)
                         }
                         Text("Creator: ${plan.creatorName} · ${plan.subscribersCount} subscribers", style = MaterialTheme.typography.labelSmall)
                         if (plan.perks.isNotBlank()) Text(plan.perks, style = MaterialTheme.typography.bodyMedium)
@@ -513,221 +569,6 @@ private fun MonetizationView(
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CreateProductDialog(
-    currency: String,
-    categories: List<String>,
-    onDismiss: () -> Unit,
-    onCreate: (String, String, String, Double, String, String, Long) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(categories.firstOrNull() ?: "General") }
-    var desc by remember { mutableStateOf("") }
-    var price by remember { mutableStateOf("25") }
-    var condition by remember { mutableStateOf("new") }
-    var location by remember { mutableStateOf("") }
-    var stock by remember { mutableStateOf("1") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("List Product ($currency)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Price") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = stock, onValueChange = { stock = it }, label = { Text("Stock") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = condition == "new", onClick = { condition = "new" }, label = { Text("New") })
-                    FilterChip(selected = condition == "used", onClick = { condition = "used" }, label = { Text("Used") })
-                }
-                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { onCreate(title, category, desc, price.toDoubleOrNull() ?: 0.0, condition, location, stock.toLongOrNull() ?: 1L) },
-                        enabled = title.trim().length >= 2,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Publish") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CheckoutDialog(
-    product: MarketplaceProduct,
-    savedAddresses: List<String>,
-    currency: String,
-    onDismiss: () -> Unit,
-    onConfirm: (Long, String) -> Unit
-) {
-    var qty by remember { mutableStateOf("1") }
-    var address by remember { mutableStateOf(savedAddresses.firstOrNull() ?: "") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Checkout: ${product.title}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Unit price: $currency${product.price}", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(value = qty, onValueChange = { qty = it }, label = { Text("Quantity (max ${product.stock})") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Shipping Address") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { onConfirm((qty.toLongOrNull() ?: 1L).coerceIn(1L, product.stock), address) },
-                        enabled = address.isNotBlank(),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Confirm Order") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WalletTransferDialog(
-    recipients: List<UserPublic>,
-    maxBalance: Double,
-    currency: String,
-    onDismiss: () -> Unit,
-    onSend: (UserPublic, Double, String) -> Unit
-) {
-    var selected by remember { mutableStateOf(recipients.firstOrNull()) }
-    var amount by remember { mutableStateOf("5") }
-    var note by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Send Wallet Transfer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Available: $currency${"%.2f".format(maxBalance)}", style = MaterialTheme.typography.bodySmall)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(recipients, key = { it.userId }) { u ->
-                        FilterChip(selected = selected?.userId == u.userId, onClick = { selected = u }, label = { Text(u.fullName) })
-                    }
-                }
-                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount ($currency)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { selected?.let { onSend(it, amount.toDoubleOrNull() ?: 0.0, note) } },
-                        enabled = selected != null && (amount.toDoubleOrNull() ?: 0.0) > 0.0,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Send") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WithdrawDialog(
-    maxBalance: Double,
-    currency: String,
-    onDismiss: () -> Unit,
-    onSubmit: (Double, String, String) -> Unit
-) {
-    var amount by remember { mutableStateOf("10") }
-    var method by remember { mutableStateOf("bank") }
-    var details by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Request Withdrawal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Available: $currency${"%.2f".format(maxBalance)}", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("bank", "paypal", "crypto").forEach { m ->
-                        FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.uppercase()) })
-                    }
-                }
-                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount ($currency)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = details, onValueChange = { details = it }, label = { Text("Account / IBAN / Wallet Address") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { onSubmit(amount.toDoubleOrNull() ?: 0.0, method, details) },
-                        enabled = details.trim().length >= 3 && (amount.toDoubleOrNull() ?: 0.0) > 0.0,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Submit") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CreateAdDialog(
-    currency: String,
-    maxBalance: Double,
-    onDismiss: () -> Unit,
-    onCreate: (String, String, Double, String) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var targetUrl by remember { mutableStateOf("") }
-    var budget by remember { mutableStateOf("10") }
-    var placement by remember { mutableStateOf("feed") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("New Ad Campaign", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Wallet: $currency${"%.2f".format(maxBalance)}", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Ad Headline") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = targetUrl, onValueChange = { targetUrl = it }, label = { Text("Destination URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = budget, onValueChange = { budget = it }, label = { Text("Budget ($currency)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = placement == "feed", onClick = { placement = "feed" }, label = { Text("News Feed") })
-                    FilterChip(selected = placement == "sidebar", onClick = { placement = "sidebar" }, label = { Text("Sidebar") })
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { onCreate(title, targetUrl, budget.toDoubleOrNull() ?: 0.0, placement) },
-                        enabled = title.trim().length >= 2 && (budget.toDoubleOrNull() ?: 0.0) >= 1.0,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Submit Ad") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CreateMonetizationPlanDialog(
-    currency: String,
-    onDismiss: () -> Unit,
-    onCreate: (String, Double, String) -> Unit
-) {
-    var title by remember { mutableStateOf("") }
-    var price by remember { mutableStateOf("4.99") }
-    var perks by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("New Creator Plan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Plan Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Monthly Price ($currency)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = perks, onValueChange = { perks = it }, label = { Text("Subscriber Perks") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        onClick = { onCreate(title, price.toDoubleOrNull() ?: 0.0, perks) },
-                        enabled = title.trim().length >= 2,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Create Plan") }
                 }
             }
         }

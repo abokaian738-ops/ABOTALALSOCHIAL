@@ -366,3 +366,86 @@ test("Posts, Comments, Messenger (denormalized participantIds), and HubItems par
     alice.collection("hub_items").doc("job_1").collection("entries").doc("app_1").get()
   );
 });
+
+test("ABOTALAL SiteSettings branding/wallet/screens & AdCampaign creative controls", async () => {
+  const realAdmin = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const alice = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const ts = nowPast();
+
+  // Admin writes full ABOTALAL settings with fonts, colors, footer, wallet rules, screen toggles
+  await assertSucceeds(
+    realAdmin.collection("site_settings").doc("global").set({
+      siteTitle: "ABOTALAL",
+      siteTagline: "منصة التواصل العربية الذكية",
+      footerText: "جميع الحقوق محفوظة - ابوطلال",
+      fontFamilyKey: "cairo",
+      primaryColorHex: "#1565C0",
+      secondaryColorHex: "#D32F2F",
+      backgroundColorHex: "#F4F7FC",
+      surfaceColorHex: "#FFFFFF",
+      currencySymbol: "$",
+      maintenanceMode: false,
+      pointsPerCurrency: 100,
+      minWithdrawal: 10,
+      transferFeePercent: 2.5,
+      welcomeBonus: 5,
+      storiesEnabled: true,
+      friendSuggestionsEnabled: true,
+      reactionsEnabled: true,
+      updatedBy: ADMIN_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // User creates rich AdCampaign (must start as pending)
+  await assertSucceeds(
+    alice.collection("ads_campaigns").doc("ad_1").set({
+      ownerId: ALICE_UID,
+      ownerName: "Alice",
+      title: "ABOTALAL Luxury Launch",
+      description: "Boost your brand across Feed & Reels",
+      imageUrl: "https://example.com/ad.jpg",
+      targetUrl: "https://example.com",
+      ctaLabel: "تعرّف أكثر",
+      targetAudience: "Saudi Arabia, UAE",
+      durationDays: 14,
+      budget: 50,
+      placement: "feed",
+      status: "pending",
+      clicks: 0,
+      views: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // User cannot self-approve a pending ad directly to active
+  await assertFails(
+    alice.collection("ads_campaigns").doc("ad_1").update({
+      status: "active",
+      updatedAt: nowPast(500),
+    })
+  );
+
+  // Admin approves ad, then owner can pause/resume
+  await assertSucceeds(
+    realAdmin.collection("ads_campaigns").doc("ad_1").update({
+      status: "active",
+      updatedAt: nowPast(400),
+    })
+  );
+  await assertSucceeds(
+    alice.collection("ads_campaigns").doc("ad_1").update({
+      status: "paused",
+      updatedAt: nowPast(300),
+    })
+  );
+  await assertSucceeds(
+    alice.collection("ads_campaigns").doc("ad_1").update({
+      status: "active",
+      updatedAt: nowPast(200),
+    })
+  );
+});
+

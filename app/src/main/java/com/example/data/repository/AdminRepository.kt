@@ -17,6 +17,7 @@ import com.example.data.model.SupportTicketItem
 import com.example.data.model.UserPrivate
 import com.example.data.model.UserPublic
 import com.example.data.model.VerificationRequestItem
+import com.example.data.model.WalletTransactionItem
 import com.example.data.model.WithdrawalRequestItem
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -88,6 +89,13 @@ class AdminRepository(
                     .sortedByDescending { (it.createdAt ?: Timestamp(0, 0)).seconds }
             }
 
+    fun observeAllWalletTransactionsAdmin(): Flow<List<WalletTransactionItem>> =
+        db.collection("wallet_transactions").snapshots()
+            .map { snap ->
+                snap.toObjects(WalletTransactionItem::class.java, ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { (it.createdAt ?: Timestamp(0, 0)).seconds }
+            }
+
     fun observeAllPackagesAdmin(): Flow<List<ProPackageItem>> =
         db.collection("packages").snapshots()
             .map { it.toObjects(ProPackageItem::class.java, ServerTimestampBehavior.ESTIMATE) }
@@ -127,15 +135,30 @@ class AdminRepository(
             val ref = db.collection("site_settings").document("global")
             val exists = ref.get().await().exists()
             val payload = mutableMapOf<String, Any>(
-                "siteTitle" to settings.siteTitle.trim().ifBlank { "Abotalal Social" }.take(80),
+                "siteTitle" to settings.siteTitle.trim().ifBlank { "ABOTALAL" }.take(80),
                 "siteTagline" to settings.siteTagline.trim().take(200),
+                "footerText" to settings.footerText.trim().take(200),
+                "logoUrl" to settings.logoUrl.trim().take(500),
                 "siteEmail" to settings.siteEmail.trim().take(160),
                 "currencySymbol" to settings.currencySymbol.trim().ifBlank { "$" }.take(10),
+                "fontFamilyKey" to settings.fontFamilyKey.trim().ifBlank { "cairo" }.take(40),
+                "customFontName" to settings.customFontName.trim().take(100),
+                "primaryColorHex" to settings.primaryColorHex.trim().ifBlank { "#1565C0" }.take(20),
+                "secondaryColorHex" to settings.secondaryColorHex.trim().ifBlank { "#D32F2F" }.take(20),
+                "backgroundColorHex" to settings.backgroundColorHex.trim().ifBlank { "#F4F7FC" }.take(20),
+                "surfaceColorHex" to settings.surfaceColorHex.trim().ifBlank { "#FFFFFF" }.take(20),
                 "registrationOpen" to settings.registrationOpen,
                 "emailVerificationRequired" to settings.emailVerificationRequired,
                 "maintenanceMode" to settings.maintenanceMode,
                 "censoredWords" to settings.censoredWords.take(1000),
                 "maxPostLength" to settings.maxPostLength.coerceIn(200L, 5000L),
+                "pointsPerCurrency" to settings.pointsPerCurrency.coerceAtLeast(1L),
+                "minWithdrawal" to settings.minWithdrawal.coerceAtLeast(1.0),
+                "transferFeePercent" to settings.transferFeePercent.coerceIn(0.0, 50.0),
+                "welcomeBonus" to settings.welcomeBonus.coerceIn(0.0, 1000.0),
+                "storiesEnabled" to settings.storiesEnabled,
+                "friendSuggestionsEnabled" to settings.friendSuggestionsEnabled,
+                "reactionsEnabled" to settings.reactionsEnabled,
                 "walletEnabled" to settings.walletEnabled,
                 "pointsEnabled" to settings.pointsEnabled,
                 "meritsEnabled" to settings.meritsEnabled,
@@ -173,9 +196,11 @@ class AdminRepository(
         proPackage: String,
         walletBalanceDelta: Double,
         pointsDelta: Long,
-        meritsDelta: Long
+        meritsDelta: Long,
+        targetName: String = "Member",
+        auditNote: String = "Admin wallet adjustment"
     ): Result<Unit> = runMutation(OperationType.UPDATE, "users_public/$targetUid") {
-        requireUserId()
+        val adminUid = requireUserId()
         db.collection("users_public").document(targetUid).update(
             mapOf(
                 "verified" to verified,
@@ -190,6 +215,23 @@ class AdminRepository(
                 mapOf(
                     "walletBalance" to FieldValue.increment(walletBalanceDelta),
                     "pointsBalance" to FieldValue.increment(pointsDelta),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+        if (walletBalanceDelta != 0.0) {
+            val isCredit = walletBalanceDelta > 0.0
+            db.collection("wallet_transactions").document().set(
+                mapOf(
+                    "senderId" to if (isCredit) adminUid else targetUid,
+                    "senderName" to if (isCredit) "ABOTALAL Admin" else targetName.take(80),
+                    "receiverId" to if (isCredit) targetUid else adminUid,
+                    "receiverName" to if (isCredit) targetName.take(80) else "ABOTALAL Admin",
+                    "type" to if (isCredit) "admin_credit" else "admin_deduct",
+                    "amount" to kotlin.math.abs(walletBalanceDelta),
+                    "note" to auditNote.trim().ifBlank { "Admin adjustment" }.take(300),
+                    "claimed" to true,
+                    "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
